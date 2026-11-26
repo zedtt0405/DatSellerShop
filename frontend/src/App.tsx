@@ -12,6 +12,7 @@ import OrdersPage from './pages/OrdersPage.tsx'
 import ProductDetailPage from './pages/ProductDetailPage.tsx'
 import RegisterPage from './pages/RegisterPage.tsx'
 import ShopPage from './pages/ShopPage.tsx'
+import VirtualTryOnPage from './pages/VirtualTryOnPage.tsx'
 import WishlistPage from './pages/WishlistPage.tsx'
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/shop" element={<ShopPage />} />
         <Route path="/shop/:slug" element={<ProductDetailPage />} />
+        <Route path="/try-on" element={<VirtualTryOnPage />} />
         <Route path="/cart" element={<CartPage />} />
         <Route path="/checkout" element={<CheckoutPage />} />
         <Route path="/orders" element={<OrdersPage />} />

@@ -12,6 +12,7 @@ import { useAuth } from '../auth/auth-context.ts'
 import { useCart } from '../cart/cart-context.ts'
 import { formatVnd, hasValidSale, isDisplayableImageUrl } from '../components/shop/productDisplay.ts'
 import ProductReviews from '../components/shop/ProductReviews.tsx'
+import VirtualTryOnModal from '../components/shop/VirtualTryOnModal.tsx'
 import WishlistControl from '../components/shop/WishlistControl.tsx'
 import {
   activeVariants,
@@ -190,6 +191,7 @@ function ProductDetailPage() {
   const [selection, setSelection] = useState<{ slug: string; variantId: number } | null>(null)
   const [imageSelection, setImageSelection] = useState<{ slug: string; imageId: number } | null>(null)
   const [failedImageIds, setFailedImageIds] = useState<number[]>([])
+  const [tryOnOpen, setTryOnOpen] = useState(false)
   const requestKey = `${slug}\n${reloadKey}`
   const visible = result?.key === requestKey ? result : null
 
@@ -444,12 +446,29 @@ function ProductDetailPage() {
             {inStock ? 'Còn hàng' : 'Hết hàng'}
           </p>
           <WishlistControl productId={product.id} variant="label" />
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setTryOnOpen(true)}
+              className={`inline-flex min-h-11 items-center gap-2 border border-ink bg-white px-5 text-sm font-semibold text-ink hover:bg-neon ${controlFocus}`}
+            >
+              Thử đồ bằng AI
+            </button>
+          </div>
           <PurchasePanel variant={selectedVariant} inStock={inStock} />
           <Link to="/shop" className={`mt-8 inline-flex min-h-11 items-center text-sm font-semibold text-ink underline ${controlFocus}`}>
             Quay lại sản phẩm
           </Link>
         </div>
       </div>
+      <VirtualTryOnModal
+        key={product.id}
+        open={tryOnOpen}
+        onClose={() => setTryOnOpen(false)}
+        productName={product.name}
+        categoryName={product.category.name}
+        garmentImageUrl={mainUrl && !mainFailed ? mainUrl : null}
+      />
       <ProductReviews productId={product.id} slug={product.slug} />
     </section>
   )

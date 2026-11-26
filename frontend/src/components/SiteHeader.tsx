@@ -8,6 +8,7 @@ import { useWishlist } from '../wishlist/wishlist-context.ts'
 const links = [
   { to: '/', label: 'Trang chủ', end: true },
   { to: '/shop', label: 'Sản phẩm', end: false },
+  { to: '/try-on', label: 'Thử đồ AI', end: false },
 ]
 
 const focusRing =
