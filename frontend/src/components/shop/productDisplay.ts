@@ -18,8 +18,12 @@ export function isDisplayableImageUrl(url: string | null | undefined): url is st
   if (!url || url.trim().length === 0) {
     return false
   }
+  const trimmed = url.trim()
+  if (trimmed.startsWith('/')) {
+    return true
+  }
   try {
-    const parsed = new URL(url)
+    const parsed = new URL(trimmed)
     return parsed.protocol === 'http:' || parsed.protocol === 'https:'
   } catch {
     return false

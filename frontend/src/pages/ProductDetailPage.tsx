@@ -467,7 +467,8 @@ function ProductDetailPage() {
         onClose={() => setTryOnOpen(false)}
         productName={product.name}
         categoryName={product.category.name}
-        garmentImageUrl={mainUrl && !mainFailed ? mainUrl : null}
+        productImages={images}
+        initialImageUrl={mainUrl && !mainFailed ? mainUrl : null}
       />
       <ProductReviews productId={product.id} slug={product.slug} />
     </section>

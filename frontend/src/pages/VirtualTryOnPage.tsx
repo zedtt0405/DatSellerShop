@@ -1,32 +1,52 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import { listProducts, type ProductCardResponse } from '../api/catalog.ts'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import {
-  aiSampleUrl,
-  checkTryOnHealth,
+  CatalogApiError,
+  getProduct,
+  listCategories,
+  listProducts,
+  type CategoryResponse,
+  type ProductCardResponse,
+} from '../api/catalog.ts'
+import {
   inferTryOnCategory,
   runVirtualTryOn,
   TryOnApiError,
   type TryOnCategory,
-  type TryOnEngine,
+  type TryOnQuality,
 } from '../api/tryon.ts'
 import { formatVnd, isDisplayableImageUrl } from '../components/shop/productDisplay.ts'
+import PersonImageDropzone from '../components/shop/PersonImageDropzone.tsx'
 
+const PAGE_SIZE = 12
 const focusRing =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 
 function VirtualTryOnPage() {
-  const [personFile, setPersonFile] = useState<Blob | null>(null)
-  const [personPreview, setPersonPreview] = useState<string | null>(null)
-  const [garmentFile, setGarmentFile] = useState<Blob | null>(null)
-  const [garmentUrl, setGarmentUrl] = useState<string | null>(null)
-  const [garmentLabel, setGarmentLabel] = useState<string>('')
-  const [category, setCategory] = useState<TryOnCategory>('upper')
-  const [engine, setEngine] = useState<TryOnEngine>('auto')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialProductSlug = searchParams.get('product') ?? ''
 
+  const [personFile, setPersonFile] = useState<File | null>(null)
+  const [personPreview, setPersonPreview] = useState<string | null>(null)
+
+  const [selectedProduct, setSelectedProduct] = useState<ProductCardResponse | null>(null)
+  const [selectedGarmentUrl, setSelectedGarmentUrl] = useState<string | null>(null)
+  const [category, setCategory] = useState<TryOnCategory>('upper')
+  const [quality, setQuality] = useState<TryOnQuality>('standard')
+
+  const [categories, setCategories] = useState<CategoryResponse[]>([])
   const [products, setProducts] = useState<ProductCardResponse[]>([])
-  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'offline'>('loading')
-  const [serviceStatus, setServiceStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedCatSlug, setSelectedCatSlug] = useState('')
+  const [page, setPage] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+
+  const [catalogReloadKey, setCatalogReloadKey] = useState(0)
+  const [catalogResult, setCatalogResult] = useState<
+    | { key: string; status: 'ready'; products: ProductCardResponse[]; page: number; totalPages: number; totalElements: number }
+    | { key: string; status: 'error'; error: string }
+    | null
+  >(null)
 
   const [isLoading, setIsLoading] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -35,31 +55,120 @@ function VirtualTryOnPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
+  const selectCatalogProduct = useCallback(
+    (product: ProductCardResponse, syncUrl = true) => {
+      setSelectedProduct(product)
+      setCategory(inferTryOnCategory(product.category.name, product.name))
+      setSelectedGarmentUrl(isDisplayableImageUrl(product.primaryImageUrl) ? product.primaryImageUrl : null)
+      setErrorMsg(null)
+      if (syncUrl) {
+        setSearchParams({ product: product.slug }, { replace: true })
+      }
+      getProduct(product.slug)
+        .then((detail) => {
+          const firstValid =
+            detail.images.find((img) => img.isPrimary && isDisplayableImageUrl(img.imageUrl)) ??
+            detail.images.find((img) => isDisplayableImageUrl(img.imageUrl))
+          if (firstValid?.imageUrl) {
+            setSelectedGarmentUrl(firstValid.imageUrl)
+          }
+        })
+        .catch(() => {
+          // Keep primaryImageUrl from list card
+        })
+    },
+    [setSearchParams],
+  )
+
+  const catalogKey = `${page}\n${searchQuery.trim()}\n${selectedCatSlug}\n${catalogReloadKey}`
+  const visibleCatalog = catalogResult?.key === catalogKey ? catalogResult : null
+  const catalogStatus = visibleCatalog === null ? 'loading' : visibleCatalog.status
+  const catalogError = visibleCatalog?.status === 'error' ? visibleCatalog.error : null
+  const activeProducts = visibleCatalog?.status === 'ready' ? visibleCatalog.products : products
+  const activeTotalPages = visibleCatalog?.status === 'ready' ? visibleCatalog.totalPages : totalPages
+
   useEffect(() => {
     const controller = new AbortController()
-    checkTryOnHealth(controller.signal)
-      .then(() => setServiceStatus('online'))
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'AbortError') {
-          return
-        }
-        setServiceStatus('offline')
+    listCategories(controller.signal)
+      .then((cats) => setCategories(cats))
+      .catch(() => {
+        setCategories([])
       })
 
-    listProducts({ page: 0, size: 8 }, controller.signal)
-      .then((page) => {
-        setProducts(page.content)
-        setCatalogStatus('ready')
-      })
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.name === 'AbortError') {
-          return
-        }
-        setCatalogStatus('offline')
-      })
+    if (initialProductSlug) {
+      getProduct(initialProductSlug, controller.signal)
+        .then((detail) => {
+          const p = detail.product
+          const primary =
+            detail.images.find((img) => img.isPrimary && isDisplayableImageUrl(img.imageUrl)) ??
+            detail.images.find((img) => isDisplayableImageUrl(img.imageUrl))
+          const card: ProductCardResponse = {
+            id: p.id,
+            name: p.name,
+            slug: p.slug,
+            price: p.price,
+            salePrice: p.salePrice,
+            effectivePrice: p.effectivePrice,
+            category: p.category,
+            brand: p.brand,
+            primaryImageUrl: primary?.imageUrl ?? null,
+            featured: p.featured,
+            inStock: true,
+          }
+          setSelectedProduct(card)
+          setSelectedGarmentUrl(primary?.imageUrl ?? null)
+          setCategory(inferTryOnCategory(p.category.name, p.name))
+        })
+        .catch(() => {
+          // Ignore invalid slug query param
+        })
+    }
 
     return () => controller.abort()
-  }, [])
+  }, [initialProductSlug])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const key = catalogKey
+    listProducts(
+      {
+        q: searchQuery.trim() || undefined,
+        category: selectedCatSlug || undefined,
+        page,
+        size: PAGE_SIZE,
+      },
+      controller.signal,
+    )
+      .then((res) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        setProducts(res.content)
+        setTotalPages(res.totalPages)
+        setCatalogResult({
+          key,
+          status: 'ready',
+          products: res.content,
+          page: res.page,
+          totalPages: res.totalPages,
+          totalElements: res.totalElements,
+        })
+      })
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+        setCatalogResult({
+          key,
+          status: 'error',
+          error:
+            caught instanceof CatalogApiError
+              ? caught.message
+              : 'Không kết nối được Backend cửa hàng (cổng 8080).',
+        })
+      })
+    return () => controller.abort()
+  }, [catalogKey, page, searchQuery, selectedCatSlug])
 
   useEffect(() => {
     if (!isLoading) {
@@ -75,49 +184,36 @@ function VirtualTryOnPage() {
     return () => abortRef.current?.abort()
   }, [])
 
-  async function loadSample(kind: 'human' | 'cloth') {
-    setErrorMsg(null)
-    try {
-      const filename = kind === 'human' ? 'human_sample.jpg' : 'cloth_sample.jpg'
-      const url = aiSampleUrl(filename)
-      const res = await fetch(url)
-      if (!res.ok) {
-        throw new Error('Không tải được ảnh mẫu từ AI Service (cổng 3456).')
-      }
-      const blob = await res.blob()
-      if (kind === 'human') {
-        setPersonFile(blob)
-        setPersonPreview(url)
-      } else {
-        setGarmentFile(blob)
-        setGarmentUrl(url)
-        setGarmentLabel('Áo nhung xanh (mẫu)')
-        setCategory('upper')
-      }
-    } catch (caught) {
-      setErrorMsg(caught instanceof Error ? caught.message : 'Không tải được ảnh mẫu.')
+  function handlePersonFile(file: File) {
+    if (personPreview) {
+      URL.revokeObjectURL(personPreview)
     }
+    setPersonFile(file)
+    setPersonPreview(URL.createObjectURL(file))
+    setErrorMsg(null)
   }
 
-  function selectCatalogProduct(product: ProductCardResponse) {
-    if (!isDisplayableImageUrl(product.primaryImageUrl)) {
-      setErrorMsg('Sản phẩm này chưa có ảnh hợp lệ để thử đồ.')
+  async function handleReuseResultAsPerson() {
+    if (!resultUrl) {
       return
     }
-    setGarmentFile(null)
-    setGarmentUrl(product.primaryImageUrl)
-    setGarmentLabel(product.name)
-    setCategory(inferTryOnCategory(product.category.name, product.name))
-    setErrorMsg(null)
+    try {
+      const res = await fetch(resultUrl)
+      const blob = await res.blob()
+      const file = new File([blob], 'tryon-model.png', { type: blob.type || 'image/png' })
+      handlePersonFile(file)
+    } catch {
+      setErrorMsg('Không thể dùng ảnh kết quả làm ảnh đầu vào.')
+    }
   }
 
   async function handleGenerate() {
     if (!personFile) {
-      setErrorMsg('Vui lòng tải ảnh người mẫu của bạn lên hoặc bấm "Dùng ảnh mẫu".')
+      setErrorMsg('Vui lòng tải ảnh người mẫu của bạn lên trước khi thử đồ.')
       return
     }
-    if (!garmentFile && !garmentUrl) {
-      setErrorMsg('Vui lòng chọn sản phẩm của shop, tải ảnh trang phục lên hoặc bấm "Dùng áo mẫu".')
+    if (!selectedProduct || !selectedGarmentUrl) {
+      setErrorMsg('Vui lòng chọn một sản phẩm có ảnh từ danh sách cửa hàng bên dưới.')
       return
     }
 
@@ -134,16 +230,15 @@ function VirtualTryOnPage() {
     try {
       const response = await runVirtualTryOn({
         personImage: personFile,
-        garmentImage: garmentFile,
-        garmentImageUrl: garmentFile ? null : garmentUrl,
+        garmentImageUrl: selectedGarmentUrl,
         category,
-        engine,
-        garmentDescription: garmentLabel || 'fashion garment',
+        quality,
+        engine: 'auto',
+        garmentDescription: selectedProduct.name,
         signal: controller.signal,
       })
       setResultUrl(response.imageDataUrl)
-      setResultMeta(`${response.engineUsed} · ${response.elapsedSec}s`)
-      setServiceStatus('online')
+      setResultMeta(`Hoàn tất · ${response.elapsedSec}s`)
     } catch (caught) {
       if (caught instanceof Error && caught.name === 'AbortError') {
         return
@@ -156,111 +251,61 @@ function VirtualTryOnPage() {
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-10 md:px-6 md:py-14">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
-        <div>
-          <p className="text-xs font-semibold tracking-wider text-ash uppercase">Phòng thử đồ thông minh</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink md:text-4xl">AI Virtual Try-On</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-ash">
-            Tải ảnh toàn thân hoặc nửa người của bạn lên, chọn trang phục từ DatSellerShop hoặc tải ảnh quần áo bất kỳ để
-            AI mặc thử trực tiếp.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-xs font-medium">
-          <span
-            className={`inline-block h-2.5 w-2.5 rounded-full ${
-              serviceStatus === 'online'
-                ? 'bg-neon ring-1 ring-ink'
-                : serviceStatus === 'offline'
-                  ? 'bg-sun ring-1 ring-ink'
-                  : 'bg-line'
-            }`}
-          />
-          <span className="text-ink">
-            {serviceStatus === 'online'
-              ? 'AI Service sẵn sàng'
-              : serviceStatus === 'offline'
-                ? 'AI Service chưa chạy (cổng 3456)'
-                : 'Đang kiểm tra AI Service...'}
-          </span>
-        </div>
+      <div className="border-b border-line pb-6">
+        <h1 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">Phòng thử đồ thông minh</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-ash">
+          Tải ảnh của bạn lên và chọn trang phục yêu thích tại DatSellerShop để xem trước khi đặt mua.
+        </p>
       </div>
 
       {/* Main 3-column workspace */}
       <div className="mt-8 grid gap-6 md:grid-cols-3">
         {/* 1. Ảnh người dùng */}
         <div className="flex flex-col gap-3 border border-line p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink">1. Ảnh người mẫu</h2>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => void loadSample('human')}
-              className={`border border-line px-2.5 py-1 text-xs font-medium text-ink hover:border-ink ${focusRing}`}
-            >
-              Dùng ảnh mẫu
-            </button>
-          </div>
-          <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-line/60">
-            {personPreview ? (
-              <img src={personPreview} alt="Ảnh người mẫu" className="h-full w-full object-contain" />
-            ) : (
-              <p className="px-4 text-center text-xs leading-5 text-ash">
-                Chọn ảnh rõ mặt & dáng người đứng thẳng (JPG/PNG)
-              </p>
-            )}
-          </div>
-          <input
-            type="file"
-            accept="image/*"
+          <h2 className="text-sm font-semibold text-ink">1. Ảnh của bạn</h2>
+          <PersonImageDropzone
+            previewUrl={personPreview}
             disabled={isLoading}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (!file) return
-              setPersonFile(file)
-              setPersonPreview(URL.createObjectURL(file))
-              setErrorMsg(null)
-            }}
-            className="w-full text-xs text-ash file:mr-2 file:border file:border-ink file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink"
+            listenGlobalPaste
+            onSelectFile={handlePersonFile}
+            onValidationError={(msg) => setErrorMsg(msg)}
           />
         </div>
 
-        {/* 2. Ảnh trang phục */}
+        {/* 2. Sản phẩm từ Backend */}
         <div className="flex flex-col gap-3 border border-line p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-ink">2. Ảnh trang phục</h2>
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => void loadSample('cloth')}
-              className={`border border-line px-2.5 py-1 text-xs font-medium text-ink hover:border-ink ${focusRing}`}
-            >
-              Dùng áo mẫu
-            </button>
+            <h2 className="text-sm font-semibold text-ink">2. Sản phẩm từ cửa hàng</h2>
+            {selectedProduct ? (
+              <Link
+                to={`/shop/${encodeURIComponent(selectedProduct.slug)}`}
+                className={`text-xs font-semibold text-ink underline ${focusRing}`}
+              >
+                Xem & Mua
+              </Link>
+            ) : null}
           </div>
           <div className="flex aspect-[3/4] w-full items-center justify-center overflow-hidden bg-line/60">
-            {garmentUrl ? (
-              <img src={garmentUrl} alt={garmentLabel || 'Trang phục'} className="h-full w-full object-contain" />
+            {selectedGarmentUrl ? (
+              <img
+                src={selectedGarmentUrl}
+                alt={selectedProduct?.name ?? 'Sản phẩm'}
+                className="h-full w-full object-contain"
+              />
             ) : (
               <p className="px-4 text-center text-xs leading-5 text-ash">
-                Chọn sản phẩm của shop bên dưới hoặc tải ảnh quần áo nền sạch
+                Chọn một sản phẩm trong danh sách cửa hàng bên dưới để thử đồ
               </p>
             )}
           </div>
-          {garmentLabel ? <p className="truncate text-xs font-medium text-ink">Đang chọn: {garmentLabel}</p> : null}
-          <input
-            type="file"
-            accept="image/*"
-            disabled={isLoading}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              if (!file) return
-              setGarmentFile(file)
-              setGarmentUrl(URL.createObjectURL(file))
-              setGarmentLabel(file.name)
-              setErrorMsg(null)
-            }}
-            className="w-full text-xs text-ash file:mr-2 file:border file:border-ink file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-ink"
-          />
+          {selectedProduct ? (
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="truncate text-xs font-semibold text-ink">{selectedProduct.name}</p>
+              <p className="shrink-0 text-xs font-medium text-ash">{formatVnd(selectedProduct.effectivePrice)}</p>
+            </div>
+          ) : (
+            <p className="text-xs text-ash">Chưa chọn sản phẩm nào.</p>
+          )}
         </div>
 
         {/* 3. Kết quả AI */}
@@ -273,8 +318,8 @@ function VirtualTryOnPage() {
             {isLoading ? (
               <div className="flex flex-col items-center gap-3 px-4 text-center">
                 <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-ink" />
-                <p className="text-xs font-medium text-ink">Đang xử lý AI... {elapsedSeconds}s</p>
-                <p className="text-[11px] text-ash">Thường mất khoảng 15–25 giây trên Cloud GPU</p>
+                <p className="text-xs font-medium text-ink">Đang tạo ảnh thử đồ... {elapsedSeconds}s</p>
+                <p className="text-[11px] text-ash">Vui lòng chờ khoảng 15–25 giây</p>
               </div>
             ) : resultUrl ? (
               <img src={resultUrl} alt="Kết quả thử đồ AI" className="h-full w-full object-contain" />
@@ -285,15 +330,25 @@ function VirtualTryOnPage() {
             )}
           </div>
           {resultUrl ? (
-            <a
-              href={resultUrl}
-              download="datsellershop-tryon.png"
-              className={`inline-flex min-h-10 items-center justify-center border border-ink bg-white px-4 text-xs font-semibold text-ink hover:bg-line ${focusRing}`}
-            >
-              Tải ảnh kết quả
-            </a>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void handleReuseResultAsPerson()}
+                className={`inline-flex min-h-10 flex-1 items-center justify-center bg-neon px-3 text-xs font-semibold text-ink hover:bg-neon/80 disabled:opacity-50 ${focusRing}`}
+              >
+                Dùng ảnh này phối tiếp
+              </button>
+              <a
+                href={resultUrl}
+                download={`tryon-${(selectedProduct?.slug ?? 'product').toLowerCase()}.png`}
+                className={`inline-flex min-h-10 items-center justify-center border border-ink bg-white px-3 text-xs font-semibold text-ink hover:bg-line ${focusRing}`}
+              >
+                Tải ảnh
+              </a>
+            </div>
           ) : (
-            <p className="text-[11px] text-ash">Hỗ trợ IDM-VTON (ECCV 2024) và OOTDiffusion tự động chuyển đổi.</p>
+            <p className="text-[11px] text-ash">Mẹo: Chọn ảnh đứng thẳng, đủ sáng để ảnh mặc thử lên dáng đẹp nhất.</p>
           )}
         </div>
       </div>
@@ -311,34 +366,31 @@ function VirtualTryOnPage() {
             onChange={(event) => setCategory(event.target.value as TryOnCategory)}
             className={`h-11 border border-line bg-white px-3 text-sm text-ink ${focusRing}`}
           >
-            <option value="upper">Áo (Upper-body)</option>
-            <option value="lower">Quần / Chân váy (Lower-body)</option>
-            <option value="dress">Váy liền / Đầm (Dress)</option>
+            <option value="upper">Áo</option>
+            <option value="lower">Quần / Chân váy</option>
+            <option value="dress">Cả bộ / Đầm liền</option>
           </select>
         </div>
 
         <div className="flex min-w-56 flex-1 flex-col gap-1">
-          <label htmlFor="studio-engine" className="text-xs font-medium text-ash">
-            Mô hình AI
+          <label htmlFor="studio-quality" className="text-xs font-medium text-ash">
+            Chất lượng xử lý
           </label>
           <select
-            id="studio-engine"
-            value={engine}
+            id="studio-quality"
+            value={quality}
             disabled={isLoading}
-            onChange={(event) => setEngine(event.target.value as TryOnEngine)}
+            onChange={(event) => setQuality(event.target.value as TryOnQuality)}
             className={`h-11 border border-line bg-white px-3 text-sm text-ink ${focusRing}`}
           >
-            <option value="auto">Tự động (IDM-VTON + Fallback OOTDiffusion)</option>
-            <option value="idm-vton">IDM-VTON (Đẹp nhất cho áo)</option>
-            <option value="ootd-dc">OOTDiffusion Full-body (Áo / Quần / Váy)</option>
-            <option value="ootd-hd">OOTDiffusion HD (Áo)</option>
-            <option value="nymbo">Nymbo Virtual Try-On (Dự phòng)</option>
+            <option value="standard">Tiêu chuẩn (Nhanh ~15s)</option>
+            <option value="high">Sắc nét cao (Chi tiết vải ~25s)</option>
           </select>
         </div>
 
         <button
           type="button"
-          disabled={isLoading}
+          disabled={isLoading || !personFile || !selectedGarmentUrl}
           onClick={() => void handleGenerate()}
           className={`inline-flex min-h-11 items-center bg-neon px-6 text-sm font-semibold text-ink hover:bg-neon/80 disabled:cursor-not-allowed disabled:bg-line disabled:text-ash ${focusRing}`}
         >
@@ -352,51 +404,132 @@ function VirtualTryOnPage() {
         </p>
       ) : null}
 
-      {/* Quick catalog picker */}
+      {/* Backend catalog picker */}
       <div className="mt-12 border-t border-line pt-8">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-ink">Chọn nhanh sản phẩm từ cửa hàng</h2>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-semibold text-ink">Chọn sản phẩm để thử đồ</h2>
+            <p className="mt-1 text-xs text-ash">Chọn một mẫu trang phục bên dưới để mặc thử ngay.</p>
+          </div>
           <Link to="/shop" className={`text-sm font-semibold text-ink underline ${focusRing}`}>
             Xem tất cả sản phẩm
           </Link>
         </div>
 
+        {/* Filter bar */}
+        <div className="mt-5 flex flex-wrap gap-3">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => {
+              setSearchQuery(event.target.value)
+              setPage(0)
+            }}
+            placeholder="Tìm theo tên sản phẩm..."
+            aria-label="Tìm theo tên sản phẩm"
+            className={`h-11 min-w-56 flex-1 border border-line bg-white px-3 text-sm text-ink ${focusRing}`}
+          />
+          <select
+            value={selectedCatSlug}
+            onChange={(event) => {
+              setSelectedCatSlug(event.target.value)
+              setPage(0)
+            }}
+            aria-label="Lọc theo danh mục"
+            className={`h-11 min-w-48 border border-line bg-white px-3 text-sm text-ink ${focusRing}`}
+          >
+            <option value="">Tất cả danh mục</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.slug}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
         {catalogStatus === 'loading' ? (
-          <p className="mt-4 text-sm text-ash">Đang tải danh sách sản phẩm...</p>
-        ) : catalogStatus === 'offline' || products.length === 0 ? (
-          <p className="mt-4 text-sm text-ash">
-            Chưa tải được danh sách sản phẩm từ Backend (cổng 8080). Bạn vẫn có thể tải ảnh trang phục trực tiếp hoặc
-            bấm &ldquo;Dùng áo mẫu&rdquo; ở trên để thử đồ ngay.
+          <p className="mt-6 text-sm text-ash">Đang tải danh sách sản phẩm từ Backend...</p>
+        ) : catalogStatus === 'error' ? (
+          <div className="mt-6 flex flex-wrap items-center gap-3 border border-line p-4" role="alert">
+            <p className="text-sm text-ink">{catalogError}</p>
+            <button
+              type="button"
+              onClick={() => setCatalogReloadKey((k) => k + 1)}
+              className={`inline-flex min-h-10 items-center bg-neon px-4 text-sm font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
+            >
+              Thử lại
+            </button>
+          </div>
+        ) : activeProducts.length === 0 ? (
+          <p className="mt-6 text-sm text-ash">
+            Không tìm thấy sản phẩm nào phù hợp trong hệ thống.
           </p>
         ) : (
-          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {products.map((product) => {
-              const imgUrl = isDisplayableImageUrl(product.primaryImageUrl) ? product.primaryImageUrl : null
-              const isSelected = garmentUrl === imgUrl && !garmentFile
-              return (
-                <button
-                  key={product.id}
-                  type="button"
-                  onClick={() => selectCatalogProduct(product)}
-                  className={`flex flex-col border text-left transition ${
-                    isSelected ? 'border-2 border-ink bg-neon/15' : 'border-line hover:border-ink'
-                  } ${focusRing}`}
-                >
-                  <div className="aspect-[3/4] w-full overflow-hidden bg-line">
-                    {imgUrl ? (
-                      <img src={imgUrl} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-xs text-ash">Chưa có ảnh</div>
-                    )}
-                  </div>
-                  <div className="p-3">
-                    <p className="truncate text-sm font-medium text-ink">{product.name}</p>
-                    <p className="mt-1 text-xs text-ash">{formatVnd(product.effectivePrice)}</p>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
+          <>
+            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+              {activeProducts.map((product) => {
+                const imgUrl = isDisplayableImageUrl(product.primaryImageUrl) ? product.primaryImageUrl : null
+                const isSelected = selectedProduct?.id === product.id
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    disabled={!imgUrl}
+                    onClick={() => selectCatalogProduct(product)}
+                    className={`flex flex-col border text-left transition ${
+                      isSelected ? 'border-2 border-ink bg-neon/15' : 'border-line hover:border-ink'
+                    } disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`}
+                  >
+                    <div className="aspect-[3/4] w-full overflow-hidden bg-line">
+                      {imgUrl ? (
+                        <img src={imgUrl} alt={product.name} loading="lazy" className="h-full w-full object-cover" />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs text-ash">Chưa có ảnh</div>
+                      )}
+                    </div>
+                    <div className="p-3">
+                      <p className="text-[11px] text-ash">
+                        {product.brand.name} · {product.category.name}
+                      </p>
+                      <p className="mt-0.5 truncate text-sm font-medium text-ink">{product.name}</p>
+                      <div className="mt-1 flex items-baseline gap-2">
+                        <span className="text-xs font-semibold text-ink">{formatVnd(product.effectivePrice)}</span>
+                        {product.salePrice != null && product.salePrice < product.price ? (
+                          <span className="text-[11px] text-ash line-through">{formatVnd(product.price)}</span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {activeTotalPages > 1 ? (
+              <div className="mt-6 flex items-center justify-between border-t border-line pt-4 text-sm">
+                <span className="text-ash">
+                  Trang {page + 1} / {activeTotalPages}
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={page <= 0}
+                    onClick={() => setPage((prev) => Math.max(0, prev - 1))}
+                    className={`inline-flex min-h-10 items-center border border-ink px-4 font-medium text-ink disabled:border-line disabled:text-ash ${focusRing}`}
+                  >
+                    Trước
+                  </button>
+                  <button
+                    type="button"
+                    disabled={page + 1 >= activeTotalPages}
+                    onClick={() => setPage((prev) => prev + 1)}
+                    className={`inline-flex min-h-10 items-center border border-ink px-4 font-medium text-ink disabled:border-line disabled:text-ash ${focusRing}`}
+                  >
+                    Sau
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
     </section>

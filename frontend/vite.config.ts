@@ -18,11 +18,6 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ai-api/, '/api'),
       },
-      '/ai-samples': {
-        target: 'http://localhost:3456',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ai-samples/, '/samples'),
-      },
     },
   },
 })

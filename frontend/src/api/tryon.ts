@@ -1,5 +1,7 @@
 export type TryOnCategory = 'upper' | 'lower' | 'dress'
 
+export type TryOnQuality = 'standard' | 'high'
+
 export type TryOnEngine = 'auto' | 'idm-vton' | 'ootd-hd' | 'ootd-dc' | 'nymbo'
 
 export type TryOnResponse = {
@@ -38,16 +40,6 @@ function aiApiUrl(path: string): string {
   return `${base}${suffix}`
 }
 
-export function aiSampleUrl(filename: 'human_sample.jpg' | 'cloth_sample.jpg'): string {
-  const raw = import.meta.env.VITE_AI_API_BASE_URL
-  const base = (typeof raw === 'string' ? raw : '').trim().replace(/\/+$/, '')
-  if (base.length === 0) {
-    return `/ai-samples/${filename}`
-  }
-  const origin = base.replace(/\/api$/, '')
-  return `${origin}/samples/${filename}`
-}
-
 export function inferTryOnCategory(categoryName?: string | null, productName?: string | null): TryOnCategory {
   const text = `${categoryName ?? ''} ${productName ?? ''}`.toLowerCase()
   if (/(đầm|váy liền|dress|jumpsuit|set bộ|maxi)/.test(text)) {
@@ -80,7 +72,8 @@ export type RunTryOnParams = {
   garmentImage?: Blob | null
   garmentImageUrl?: string | null
   category: TryOnCategory
-  engine: TryOnEngine
+  quality?: TryOnQuality
+  engine?: TryOnEngine
   garmentDescription?: string
   signal?: AbortSignal
 }
@@ -109,7 +102,8 @@ export async function runVirtualTryOn(params: RunTryOnParams): Promise<TryOnResp
   }
 
   formData.append('category', params.category)
-  formData.append('engine', params.engine)
+  formData.append('quality', params.quality ?? 'standard')
+  formData.append('engine', params.engine ?? 'auto')
   if (params.garmentDescription?.trim()) {
     formData.append('garmentDescription', params.garmentDescription.trim())
   }

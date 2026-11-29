@@ -2,14 +2,9 @@ import express from "express";
 import multer from "multer";
 import cors from "cors";
 import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
 import { Client } from "@gradio/client";
 
 dotenv.config();
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 const app = express();
 const PORT = Number(process.env.AI_SERVICE_PORT || process.env.PORT || 3456);
@@ -31,7 +26,6 @@ app.use(
   })
 );
 app.use(express.json());
-app.use("/samples", express.static(path.join(__dirname, "samples")));
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -67,7 +61,7 @@ async function fetchRemoteImageAsBlob(url) {
   return new Blob([buffer], { type: contentType });
 }
 
-async function runIdmVton(spaceId, personBlob, garmentBlob, garmentDes) {
+async function runIdmVton(spaceId, personBlob, garmentBlob, garmentDes, steps) {
   const client = await Client.connect(spaceId, getClientOptions());
   const res = await client.predict("/tryon", {
     dict: { background: personBlob, layers: [], composite: null },
@@ -75,20 +69,20 @@ async function runIdmVton(spaceId, personBlob, garmentBlob, garmentDes) {
     garment_des: garmentDes || "fashion garment",
     is_checked: true,
     is_checked_crop: false,
-    denoise_steps: 25,
+    denoise_steps: steps,
     seed: 42,
   });
   const out = res.data?.[0];
   return typeof out === "string" ? out : out?.url;
 }
 
-async function runOotdHd(personBlob, garmentBlob) {
+async function runOotdHd(personBlob, garmentBlob, steps) {
   const client = await Client.connect("levihsu/OOTDiffusion", getClientOptions());
   const res = await client.predict("/process_hd", {
     vton_img: personBlob,
     garm_img: garmentBlob,
     n_samples: 1,
-    n_steps: 20,
+    n_steps: steps,
     image_scale: 2,
     seed: 42,
   });
@@ -96,7 +90,7 @@ async function runOotdHd(personBlob, garmentBlob) {
   return typeof first === "string" ? first : first?.url;
 }
 
-async function runOotdDc(personBlob, garmentBlob, category) {
+async function runOotdDc(personBlob, garmentBlob, category, steps) {
   const client = await Client.connect("levihsu/OOTDiffusion", getClientOptions());
   const catMap = {
     upper: "Upper-body",
@@ -108,7 +102,7 @@ async function runOotdDc(personBlob, garmentBlob, category) {
     garm_img: garmentBlob,
     category: catMap[category] || "Upper-body",
     n_samples: 1,
-    n_steps: 20,
+    n_steps: steps,
     image_scale: 2,
     seed: 42,
   });
@@ -172,51 +166,53 @@ app.post(
 
       const engine = req.body.engine || "auto";
       const category = req.body.category || "upper";
+      const quality = req.body.quality === "high" ? "high" : "standard";
+      const steps = quality === "high" ? 30 : 20;
       const garmentDes = req.body.garmentDescription || "fashion garment";
 
       const pipelines = [];
       if (engine === "idm-vton") {
         pipelines.push({
           name: "yisol/IDM-VTON",
-          fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes),
+          fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps),
         });
       } else if (engine === "nymbo") {
         pipelines.push({
           name: "Nymbo/Virtual-Try-On",
-          fn: () => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes),
+          fn: () => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps),
         });
       } else if (engine === "ootd-hd") {
         pipelines.push({
           name: "levihsu/OOTDiffusion (HD)",
-          fn: () => runOotdHd(personBlob, garmentBlob),
+          fn: () => runOotdHd(personBlob, garmentBlob, steps),
         });
       } else if (engine === "ootd-dc") {
         pipelines.push({
           name: "levihsu/OOTDiffusion (Full-body)",
-          fn: () => runOotdDc(personBlob, garmentBlob, category),
+          fn: () => runOotdDc(personBlob, garmentBlob, category, steps),
         });
       } else {
         if (category === "lower" || category === "dress") {
           pipelines.push({
             name: "levihsu/OOTDiffusion (Full-body)",
-            fn: () => runOotdDc(personBlob, garmentBlob, category),
+            fn: () => runOotdDc(personBlob, garmentBlob, category, steps),
           });
           pipelines.push({
             name: "yisol/IDM-VTON",
-            fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes),
+            fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps),
           });
         } else {
           pipelines.push({
             name: "yisol/IDM-VTON",
-            fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes),
+            fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps),
           });
           pipelines.push({
             name: "levihsu/OOTDiffusion (HD)",
-            fn: () => runOotdHd(personBlob, garmentBlob),
+            fn: () => runOotdHd(personBlob, garmentBlob, steps),
           });
           pipelines.push({
             name: "Nymbo/Virtual-Try-On",
-            fn: () => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes),
+            fn: () => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps),
           });
         }
       }
