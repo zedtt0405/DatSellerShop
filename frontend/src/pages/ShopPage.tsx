@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import {
   CatalogApiError,
   DEFAULT_PRODUCT_SORT,
@@ -70,9 +71,24 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 function ShopPage() {
-  const [searchInput, setSearchInput] = useState('')
-  const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS)
+  const [searchParams] = useSearchParams()
+  const urlQuery = (searchParams.get('q') ?? '').trim()
+  const [searchInput, setSearchInput] = useState(urlQuery)
+  const [filters, setFilters] = useState<Filters>(() => ({ ...INITIAL_FILTERS, q: urlQuery }))
   const searchTimer = useRef<number | null>(null)
+  const prevUrlQuery = useRef(urlQuery)
+
+  useEffect(() => {
+    if (prevUrlQuery.current === urlQuery) {
+      return
+    }
+    prevUrlQuery.current = urlQuery
+    const timer = window.setTimeout(() => {
+      setSearchInput(urlQuery)
+      setFilters((current) => ({ ...current, q: urlQuery, page: 0 }))
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [urlQuery])
 
   const [categories, setCategories] = useState<CategoryResponse[]>([])
   const [brands, setBrands] = useState<BrandResponse[]>([])

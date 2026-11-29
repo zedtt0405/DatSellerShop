@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { authErrorMessage, validateRegister } from '../api/auth.ts'
 import { useAuth } from '../auth/auth-context.ts'
+import PasswordInput from '../components/PasswordInput.tsx'
 
 const fieldClass =
   'mt-2 min-h-11 w-full border border-line bg-white px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
@@ -15,7 +16,6 @@ function RegisterPage() {
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -94,10 +94,8 @@ function RegisterPage() {
         </label>
         <label className="block text-sm text-ash">
           Mật khẩu
-          <input
-            className={fieldClass}
+          <PasswordInput
             name="password"
-            type={showPassword ? 'text' : 'password'}
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -105,13 +103,6 @@ function RegisterPage() {
             required
           />
         </label>
-        <button
-          type="button"
-          className={`min-h-11 text-sm font-medium text-ink underline ${focusRing}`}
-          onClick={() => setShowPassword((current) => !current)}
-        >
-          {showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-        </button>
         <label className="block text-sm text-ash">
           Họ tên
           <input

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { authErrorMessage, validateLogin } from '../api/auth.ts'
 import { useAuth } from '../auth/auth-context.ts'
+import PasswordInput from '../components/PasswordInput.tsx'
 
 const fieldClass =
   'mt-2 min-h-11 w-full border border-line bg-white px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
@@ -29,7 +30,6 @@ function LoginPage() {
   const state = (location.state ?? null) as LoginLocationState | null
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -101,10 +101,8 @@ function LoginPage() {
         </label>
         <label className="block text-sm text-ash">
           Mật khẩu
-          <input
-            className={fieldClass}
+          <PasswordInput
             name="password"
-            type={showPassword ? 'text' : 'password'}
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
@@ -112,13 +110,6 @@ function LoginPage() {
             required
           />
         </label>
-        <button
-          type="button"
-          className={`min-h-11 text-sm font-medium text-ink underline ${focusRing}`}
-          onClick={() => setShowPassword((current) => !current)}
-        >
-          {showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-        </button>
         {error ? (
           <p className="border border-sun bg-sun/40 px-3 py-3 text-sm text-ink" role="alert">
             {error}

@@ -1,23 +1,39 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { hasCustomerRole } from '../api/cart.ts'
 import { useAuth } from '../auth/auth-context.ts'
 import { useCart } from '../cart/cart-context.ts'
 import { useWishlist } from '../wishlist/wishlist-context.ts'
+import HeaderSearch from './HeaderSearch.tsx'
 
 const links = [
-  { to: '/', label: 'Trang chủ', end: true },
   { to: '/shop', label: 'Sản phẩm', end: false },
   { to: '/try-on', label: 'Thử đồ AI', end: false },
 ]
+
+function BrandLogo() {
+  return (
+    <span className="inline-flex items-center gap-2.5">
+      <span className="inline-flex h-8 w-8 items-center justify-center bg-ink text-neon">
+        <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="M12 6a2 2 0 1 0-2-2c0 1.5 2 2 2 3.5L3.5 14A1.5 1.5 0 0 0 4.5 16.5h15A1.5 1.5 0 0 0 20.5 14L12 7.5" />
+          <path d="M6 19.5h12" />
+        </svg>
+      </span>
+      <span className="text-lg font-bold tracking-tight text-ink">
+        DatSeller<span className="bg-neon px-1 text-ink">Shop</span>
+      </span>
+    </span>
+  )
+}
 
 const focusRing =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 
 function navClassName({ isActive }: { isActive: boolean }) {
   return [
-    'block min-h-11 px-3 py-2 text-sm font-medium text-ink',
-    'border-b-2',
+    'inline-flex h-10 items-center px-3 text-sm font-medium text-ink',
+    'border-b-2 transition-colors',
     focusRing,
     isActive ? 'border-neon' : 'border-transparent hover:border-neon',
   ].join(' ')
@@ -30,10 +46,10 @@ function CartLink({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <NavLink to="/cart" className={navClassName} onClick={onNavigate}>
-      <span className="inline-flex items-center gap-2">
-        Giỏ hàng
+      <span className="inline-flex items-center gap-1.5">
+        <span>Giỏ hàng</span>
         {count != null ? (
-          <span className="inline-flex min-h-6 min-w-6 items-center justify-center bg-neon px-1.5 text-xs font-semibold text-ink">
+          <span className="inline-flex h-5 min-w-5 items-center justify-center bg-neon px-1.5 text-xs font-semibold leading-none text-ink">
             {count}
           </span>
         ) : null}
@@ -50,10 +66,10 @@ function WishlistLink({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <NavLink to="/wishlist" className={navClassName} onClick={onNavigate}>
-      <span className="inline-flex items-center gap-2">
-        Yêu thích
+      <span className="inline-flex items-center gap-1.5">
+        <span>Yêu thích</span>
         {count != null ? (
-          <span className="inline-flex min-h-6 min-w-6 items-center justify-center bg-neon px-1.5 text-xs font-semibold text-ink">
+          <span className="inline-flex h-5 min-w-5 items-center justify-center bg-neon px-1.5 text-xs font-semibold leading-none text-ink">
             {count}
           </span>
         ) : null}
@@ -62,7 +78,110 @@ function WishlistLink({ onNavigate }: { onNavigate: () => void }) {
   )
 }
 
-function AuthActions({ onNavigate }: { onNavigate: () => void }) {
+function AccountDropdown({ fullName, onLogout }: { fullName: string; onLogout: () => void }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    window.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      window.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={containerRef} className="relative ml-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="menu"
+        onClick={() => setOpen((current) => !current)}
+        className={`inline-flex h-10 items-center gap-1.5 border border-line px-3 text-sm font-semibold text-ink hover:border-ink ${focusRing}`}
+      >
+        <span className="max-w-40 truncate">{fullName}</span>
+        <svg
+          className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            fillRule="evenodd"
+            d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.168l3.71-3.938a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z"
+            clipRule="evenodd"
+          />
+        </svg>
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 z-30 mt-1 w-48 border border-ink bg-white py-1 shadow-sm"
+        >
+          <Link
+            to="/profile"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className={`block px-4 py-2.5 text-sm font-medium text-ink hover:bg-neon/40 ${focusRing}`}
+          >
+            Tài khoản
+          </Link>
+          <Link
+            to="/addresses"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className={`block px-4 py-2.5 text-sm font-medium text-ink hover:bg-neon/40 ${focusRing}`}
+          >
+            Địa chỉ
+          </Link>
+          <Link
+            to="/orders"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className={`block px-4 py-2.5 text-sm font-medium text-ink hover:bg-neon/40 ${focusRing}`}
+          >
+            Đơn hàng
+          </Link>
+          <div className="my-1 border-t border-line" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              onLogout()
+            }}
+            className={`block w-full px-4 py-2.5 text-left text-sm font-medium text-ink hover:bg-sun/40 ${focusRing}`}
+          >
+            Đăng xuất
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function AuthActions({
+  onNavigate,
+  variant = 'inline',
+}: {
+  onNavigate: () => void
+  variant?: 'dropdown' | 'inline'
+}) {
   const { user, isInitializing, sessionError, logout, retrySession } = useAuth()
   const navigate = useNavigate()
 
@@ -70,7 +189,17 @@ function AuthActions({ onNavigate }: { onNavigate: () => void }) {
     return null
   }
 
+  function handleLogout() {
+    onNavigate()
+    navigate('/', { replace: true })
+    logout()
+  }
+
   if (user) {
+    if (variant === 'dropdown') {
+      return <AccountDropdown fullName={user.fullName} onLogout={handleLogout} />
+    }
+
     return (
       <>
         <span className="block max-w-40 truncate px-3 py-2 text-sm font-semibold text-ink" title={user.fullName}>
@@ -88,11 +217,7 @@ function AuthActions({ onNavigate }: { onNavigate: () => void }) {
         <button
           type="button"
           className={`block min-h-11 px-3 py-2 text-left text-sm font-medium text-ink ${focusRing}`}
-          onClick={() => {
-            onNavigate()
-            navigate('/', { replace: true })
-            logout()
-          }}
+          onClick={handleLogout}
         >
           Đăng xuất
         </button>
@@ -132,13 +257,16 @@ function SiteHeader() {
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-6">
         <Link
           to="/"
-          className={`text-lg font-semibold tracking-tight text-ink ${focusRing}`}
+          className={`shrink-0 ${focusRing}`}
+          aria-label="DatSellerShop — Trang chủ"
           onClick={() => setMenuOpen(false)}
         >
-          DatSellerShop
+          <BrandLogo />
         </Link>
 
-        <nav className="hidden max-w-[75%] flex-wrap items-center justify-end gap-1 md:flex" aria-label="Chính">
+        <HeaderSearch className="hidden w-full max-w-xs lg:block xl:max-w-sm" />
+
+        <nav className="hidden shrink-0 items-center justify-end gap-1 md:flex" aria-label="Chính">
           {links.map((link) => (
             <NavLink key={link.to} to={link.to} end={link.end} className={navClassName}>
               {link.label}
@@ -146,7 +274,7 @@ function SiteHeader() {
           ))}
           <CartLink onNavigate={() => setMenuOpen(false)} />
           <WishlistLink onNavigate={() => setMenuOpen(false)} />
-          <AuthActions onNavigate={() => setMenuOpen(false)} />
+          <AuthActions onNavigate={() => setMenuOpen(false)} variant="dropdown" />
         </nav>
 
         <button
@@ -158,6 +286,10 @@ function SiteHeader() {
         >
           {menuOpen ? 'Đóng' : 'Menu'}
         </button>
+      </div>
+
+      <div className="border-t border-line px-4 py-2 lg:hidden">
+        <HeaderSearch onNavigate={() => setMenuOpen(false)} />
       </div>
 
       {menuOpen ? (
@@ -179,7 +311,7 @@ function SiteHeader() {
           ))}
           <CartLink onNavigate={() => setMenuOpen(false)} />
           <WishlistLink onNavigate={() => setMenuOpen(false)} />
-          <AuthActions onNavigate={() => setMenuOpen(false)} />
+          <AuthActions onNavigate={() => setMenuOpen(false)} variant="inline" />
         </nav>
       ) : null}
     </header>

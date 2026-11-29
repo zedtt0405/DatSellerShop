@@ -20,3 +20,22 @@ body {
   color: var(--color-ink);
   overflow-x: hidden;
 }
+
+@keyframes gallery-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-gallery-marquee {
+  display: flex;
+  width: max-content;
+  animation: gallery-marquee 38s linear infinite;
+}
+
+.animate-gallery-marquee:hover {
+  animation-play-state: paused;
+}

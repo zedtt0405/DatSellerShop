@@ -1,11 +1,36 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { listProducts, type ProductCardResponse } from '../api/catalog.ts'
 import CollectionSection from '../components/home/CollectionSection.tsx'
 import GallerySection from '../components/home/GallerySection.tsx'
 import HeroBanner from '../components/home/HeroBanner.tsx'
 import ProductCard from '../components/home/ProductCard.tsx'
-import { arrivalLooks } from '../data/homeImages.ts'
 
 function HomePage() {
+  const [products, setProducts] = useState<ProductCardResponse[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    listProducts({ sort: 'createdAt,desc', page: 0, size: 12 }, controller.signal)
+      .then((page) => {
+        if (!controller.signal.aborted) {
+          setProducts(page.content)
+          setLoading(false)
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name === 'AbortError') {
+          return
+        }
+        setLoading(false)
+      })
+    return () => controller.abort()
+  }, [])
+
+  const newArrivals = products.slice(0, 4)
+  const galleryProducts = products.length > 4 ? products.slice(4) : products
+
   return (
     <>
       <HeroBanner />
@@ -15,19 +40,21 @@ function HomePage() {
           NEW ARRIVAL
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-ash">
-          Khung xem trước giao diện. Ảnh minh họa từ Unsplash, chưa phải sản
-          phẩm, giá hay tồn kho của cửa hàng.
+          Những thiết kế mới nhất vừa lên kệ tại DatSellerShop.
         </p>
-        <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
-          {arrivalLooks.map((look) => (
-            <ProductCard
-              key={look.photoId}
-              src={look.src}
-              alt={look.alt}
-              title={look.title}
-            />
-          ))}
-        </div>
+
+        {loading ? (
+          <p className="mt-10 text-center text-sm text-ash">Đang tải sản phẩm mới...</p>
+        ) : newArrivals.length === 0 ? (
+          <p className="mt-10 text-center text-sm text-ash">Chưa có sản phẩm mới.</p>
+        ) : (
+          <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
+            {newArrivals.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
+
         <div className="mt-10 text-center">
           <Link
             to="/shop"
@@ -42,7 +69,7 @@ function HomePage() {
         <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-5 md:px-6 md:py-16">
           <img
             src="/images/home/featured.jpg"
-            alt="Người mẫu kính tròn trước tường vàng"
+            alt="Phong cách đường phố DatSellerShop"
             loading="lazy"
             className="aspect-[4/3] w-full object-cover md:col-span-3"
           />
@@ -52,21 +79,28 @@ function HomePage() {
               Đường phố, gọn và rõ
             </h2>
             <p className="mt-4 text-sm leading-6 text-white/85">
-              Một hướng hình ảnh khác với banner đầu trang: màu đậm, chi tiết
-              ít, dễ nhận trên mobile.
+              Khám phá bộ sưu tập mới và trải nghiệm mặc thử trực tiếp trước khi mua với phòng thử đồ thông minh.
             </p>
-            <Link
-              to="/shop"
-              className="mt-8 inline-flex min-h-11 items-center border border-white px-6 text-sm font-semibold text-white hover:border-neon hover:bg-neon hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon"
-            >
-              Xem sản phẩm
-            </Link>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link
+                to="/shop"
+                className="inline-flex min-h-11 items-center border border-white px-6 text-sm font-semibold text-white hover:border-neon hover:bg-neon hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon"
+              >
+                Xem sản phẩm
+              </Link>
+              <Link
+                to="/try-on"
+                className="inline-flex min-h-11 items-center bg-neon px-6 text-sm font-semibold text-ink hover:bg-neon/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon"
+              >
+                Thử đồ AI
+              </Link>
+            </div>
           </div>
         </div>
       </section>
 
       <CollectionSection />
-      <GallerySection />
+      <GallerySection products={galleryProducts} loading={loading} />
     </>
   )
 }

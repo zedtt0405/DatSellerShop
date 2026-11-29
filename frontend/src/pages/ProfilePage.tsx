@@ -20,6 +20,12 @@ const statusLabel: Record<string, string> = {
   BLOCKED: 'Bị khóa',
 }
 
+const roleLabel: Record<string, string> = {
+  CUSTOMER: 'Khách hàng',
+  STAFF: 'Nhân viên',
+  ADMIN: 'Quản trị viên',
+}
+
 function ProfilePage() {
   const { user, isInitializing } = useAuth()
   const navigate = useNavigate()
@@ -184,7 +190,7 @@ function ProfileEditor() {
             <Info label="Tên đăng nhập" value={profile.username} />
             <Info label="Email" value={profile.email} />
             <Info label="Trạng thái" value={statusLabel[profile.status] ?? profile.status} />
-            <Info label="Vai trò" value={profile.roles.join(', ')} />
+            <Info label="Vai trò" value={profile.roles.map((role) => roleLabel[role] ?? role).join(', ')} />
           </dl>
 
           <form className="mt-8 space-y-4" onSubmit={onSubmit} noValidate>
