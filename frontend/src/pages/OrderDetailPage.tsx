@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { formatAddress } from '../api/account.ts'
+import AccountShell from '../components/account/AccountShell.tsx'
 import { Link, useNavigate, useParams } from 'react-router'
 import { hasCustomerRole } from '../api/cart.ts'
 import {
@@ -33,8 +35,8 @@ const PAYMENT_STATUS: Record<string, string> = {
 }
 
 const PAYMENT_METHOD: Record<string, string> = {
-  COD: 'COD — trả khi nhận hàng',
-  BANK_QR: 'BANK_QR — chuyển khoản demo',
+  COD: 'COD — Thanh toán khi nhận hàng',
+  VNPAY: 'VNPay — Thanh toán trực tuyến',
 }
 
 // Mirrors OrderController#cancelMine: PENDING/CONFIRMED only, and a PAID payment blocks cancel (409).
@@ -199,17 +201,24 @@ function OrderDetailView({ orderNumber }: { orderNumber: string }) {
   }
 
   return (
-    <section className="mx-auto max-w-5xl px-4 py-12 md:px-6 md:py-16">
-      <Link to="/orders" className={`text-sm font-semibold text-ink underline ${focusRing}`}>
-        Tất cả đơn hàng
-      </Link>
-      <h1 className="mt-4 text-3xl font-semibold tracking-tight text-ink md:text-4xl">Chi tiết đơn</h1>
+    <AccountShell
+      activeTab="orders"
+      title={`Đơn hàng #${orderNumber}`}
+      action={
+        <Link
+          to="/orders"
+          className={`inline-flex min-h-10 items-center border border-ink bg-white px-4 text-xs font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
+        >
+          ← Danh sách đơn hàng
+        </Link>
+      }
+    >
       {error ? (
-        <div className="mt-6 flex flex-wrap items-center gap-3" role="alert">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border border-ink bg-sun/30 p-4" role="alert">
           <p className="text-sm text-ink">{error}</p>
           <button
             type="button"
-            className={`inline-flex min-h-11 items-center bg-neon px-4 text-sm font-semibold text-ink ${focusRing}`}
+            className={`inline-flex min-h-10 items-center bg-neon px-4 text-xs font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
             onClick={() => {
               setLoading(true)
               setReloadTick((current) => current + 1)
@@ -219,82 +228,135 @@ function OrderDetailView({ orderNumber }: { orderNumber: string }) {
           </button>
         </div>
       ) : null}
-      {loading && !order ? <p className="mt-8 text-sm text-ash">Đang tải đơn hàng...</p> : null}
+      {loading && !order ? (
+        <div className="border border-line bg-white p-8 text-center">
+          <p className="text-sm text-ash">Đang tải đơn hàng...</p>
+        </div>
+      ) : null}
       {order ? (
-        <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div>
-            <p className="break-all text-sm font-semibold text-ink">{order.orderNumber}</p>
-            <p className="mt-1 text-sm text-ash">Đặt lúc {formatDateTime(order.createdAt)}</p>
-            <p className="mt-2 inline-flex items-center bg-sun px-2 py-1 text-sm font-semibold text-ink">
-              {ORDER_STATUS[order.status] ?? order.status}
-            </p>
-            <ul className="mt-6 border-t border-line">
-              {order.items.map((item) => (
-                <li key={item.id} className="border-b border-line py-4">
-                  <Link
-                    to={`/shop/${encodeURIComponent(item.productSlug)}`}
-                    className={`text-sm font-semibold text-ink underline ${focusRing}`}
-                  >
-                    {item.productName}
-                  </Link>
-                  <p className="mt-1 text-sm text-ash">
-                    {[item.colorName, item.sizeName, item.sku].filter(Boolean).join(' · ')}
-                  </p>
-                  <p className="mt-1 text-sm text-ink">
-                    {item.quantity} × {formatVnd(item.unitPrice)}
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-ink">{formatVnd(item.lineTotal)}</p>
-                </li>
-              ))}
-            </ul>
-            <h2 className="mt-8 text-lg font-semibold text-ink">Giao hàng</h2>
-            <p className="mt-3 text-sm text-ink">
-              {order.shippingAddress.recipientName} · {order.shippingAddress.recipientPhone}
-            </p>
-            <p className="mt-1 text-sm text-ash">
-              {order.shippingAddress.addressLine}, {order.shippingAddress.ward}, {order.shippingAddress.district},{' '}
-              {order.shippingAddress.province}
-            </p>
-            {order.customerNote ? <p className="mt-3 text-sm text-ink">Ghi chú {order.customerNote}</p> : null}
-          </div>
-          <aside className="border border-ink p-4">
-            <h2 className="text-lg font-semibold text-ink">Thanh toán</h2>
-            <p className="mt-3 text-sm text-ink">Tạm tính {formatVnd(order.subtotal)}</p>
-            <p className="mt-1 text-sm text-ink">Giảm giá {formatVnd(order.discountAmount)}</p>
-            {order.voucher ? (
-              <p className="mt-1 text-sm text-ash">
-                Voucher {order.voucher.code} · −{formatVnd(order.voucher.discountAmount)}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
+          <div className="space-y-6">
+            <div className="border border-line bg-neutral-50/70 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="break-all text-base font-bold text-ink">#{order.orderNumber}</p>
+                  <p className="mt-1 text-xs text-ash">Đặt lúc {formatDateTime(order.createdAt)}</p>
+                </div>
+                <span className="inline-flex items-center bg-sun px-3 py-1 text-xs font-semibold text-ink">
+                  {ORDER_STATUS[order.status] ?? order.status}
+                </span>
+              </div>
+            </div>
+
+            <div className="border border-line bg-white p-5">
+              <h2 className="border-b border-line pb-3 text-sm font-semibold uppercase tracking-wide text-ash">
+                Sản phẩm đã đặt ({order.items.length})
+              </h2>
+              <ul className="divide-y divide-line">
+                {order.items.map((item) => (
+                  <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to={`/shop/${encodeURIComponent(item.productSlug)}`}
+                        className={`text-sm font-semibold text-ink hover:underline ${focusRing}`}
+                      >
+                        {item.productName}
+                      </Link>
+                      <p className="mt-1 text-xs text-ash">
+                        {[item.colorName, item.sizeName, item.sku].filter(Boolean).join(' · ')}
+                      </p>
+                      <p className="mt-1 text-xs text-ink">
+                        {item.quantity} × {formatVnd(item.unitPrice)}
+                      </p>
+                    </div>
+                    <p className="text-sm font-bold text-ink">{formatVnd(item.lineTotal)}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="border border-line bg-white p-5">
+              <h2 className="border-b border-line pb-3 text-sm font-semibold uppercase tracking-wide text-ash">
+                Địa chỉ giao hàng
+              </h2>
+              <p className="mt-3 text-sm font-semibold text-ink">
+                {order.shippingAddress.recipientName} · {order.shippingAddress.recipientPhone}
               </p>
-            ) : null}
-            <p className="mt-1 text-sm text-ink">Phí vận chuyển {formatVnd(order.shippingFee)}</p>
-            <p className="mt-2 text-base font-semibold text-ink">Tổng thanh toán {formatVnd(order.totalAmount)}</p>
+              <p className="mt-1 text-sm text-ash">{formatAddress(order.shippingAddress)}</p>
+              {order.customerNote ? (
+                <p className="mt-3 border-t border-line pt-3 text-sm text-ink">
+                  <span className="font-semibold">Ghi chú: </span>
+                  {order.customerNote}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <aside className="border border-ink bg-white p-5 lg:sticky lg:top-6">
+            <h2 className="border-b border-line pb-3 text-base font-semibold text-ink">Thanh toán</h2>
+            <div className="mt-3 space-y-2 text-sm">
+              <div className="flex justify-between text-ash">
+                <span>Tạm tính</span>
+                <span className="text-ink">{formatVnd(order.subtotal)}</span>
+              </div>
+              <div className="flex justify-between text-ash">
+                <span>Giảm giá</span>
+                <span className="text-ink">−{formatVnd(order.discountAmount)}</span>
+              </div>
+              {order.voucher ? (
+                <p className="text-xs text-ash">
+                  Voucher {order.voucher.code} (−{formatVnd(order.voucher.discountAmount)})
+                </p>
+              ) : null}
+              <div className="flex justify-between text-ash">
+                <span>Phí vận chuyển</span>
+                <span className="text-ink">{formatVnd(order.shippingFee)}</span>
+              </div>
+              <div className="flex justify-between border-t border-line pt-2.5 text-base font-bold text-ink">
+                <span>Tổng cộng</span>
+                <span>{formatVnd(order.totalAmount)}</span>
+              </div>
+            </div>
+
             {payment ? (
-              <div className="mt-4 border-t border-line pt-4">
-                <p className="text-sm text-ink">Phương thức {PAYMENT_METHOD[payment.method] ?? payment.method}</p>
-                <p className="mt-1 text-sm text-ink">Trạng thái {PAYMENT_STATUS[payment.status] ?? payment.status}</p>
-                <p className="mt-1 text-sm text-ink">Số tiền {formatVnd(payment.amount)}</p>
-                <p className="mt-1 break-all text-sm text-ash">Mã thanh toán {payment.paymentReference}</p>
-                {payment.paidAt ? <p className="mt-1 text-sm text-ash">Thanh toán lúc {formatDateTime(payment.paidAt)}</p> : null}
-                {payment.method === 'BANK_QR' && payment.status === 'PENDING' && payment.qrContent ? (
-                  <p className="mt-3 break-all border border-line p-3 text-sm text-ink">{payment.qrContent}</p>
+              <div className="mt-4 space-y-1.5 border-t border-line pt-4 text-sm">
+                <p className="text-ink">
+                  Phương thức: <span className="font-semibold">{PAYMENT_METHOD[payment.method] ?? payment.method}</span>
+                </p>
+                <p className="text-ink">
+                  Trạng thái: <span className="font-semibold">{PAYMENT_STATUS[payment.status] ?? payment.status}</span>
+                </p>
+                <p className="text-ink">
+                  Số tiền: <span className="font-semibold">{formatVnd(payment.amount)}</span>
+                </p>
+                <p className="break-all text-xs text-ash">Mã giao dịch: {payment.paymentReference}</p>
+                {payment.paidAt ? <p className="text-xs text-ash">Thanh toán lúc: {formatDateTime(payment.paidAt)}</p> : null}
+                {payment.method === 'VNPAY' && payment.status === 'PENDING' && payment.qrContent ? (
+                  <a
+                    href={payment.qrContent}
+                    className={`mt-3 inline-flex min-h-11 w-full items-center justify-center bg-neon px-4 text-sm font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
+                  >
+                    Thanh toán qua VNPay
+                  </a>
                 ) : null}
               </div>
             ) : null}
+
             {payment?.status === 'PAID' && canCancel(order.status, null) ? (
-              <p className="mt-4 text-sm text-ash">Đơn đã thanh toán không tự hủy được. Liên hệ cửa hàng để hoàn tiền.</p>
+              <p className="mt-4 text-xs text-ash">Đơn đã thanh toán không tự hủy được. Liên hệ cửa hàng để hoàn tiền.</p>
             ) : null}
-            {paymentNote ? <p className="mt-4 text-sm text-ash">{paymentNote}</p> : null}
+            {paymentNote ? <p className="mt-4 text-xs text-ash">{paymentNote}</p> : null}
             {notice ? (
-              <p className="mt-4 text-sm text-ink" role="status">
+              <p className="mt-4 border border-ink bg-neon/20 px-3 py-2 text-xs font-medium text-ink" role="status">
                 {notice}
               </p>
             ) : null}
             {canCancel(order.status, payment) ? (
               confirming ? (
-                <div className="mt-4 flex flex-wrap gap-3">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <button
                     type="button"
-                    className={`inline-flex min-h-11 items-center bg-ink px-4 text-sm font-semibold text-white disabled:bg-line ${focusRing}`}
+                    className={`inline-flex min-h-10 items-center bg-ink px-4 text-xs font-semibold text-white disabled:bg-line ${focusRing}`}
                     disabled={cancelling}
                     onClick={() => void cancel()}
                   >
@@ -302,7 +364,7 @@ function OrderDetailView({ orderNumber }: { orderNumber: string }) {
                   </button>
                   <button
                     type="button"
-                    className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink ${focusRing}`}
+                    className={`inline-flex min-h-10 items-center border border-ink px-4 text-xs font-semibold text-ink ${focusRing}`}
                     disabled={cancelling}
                     onClick={() => setConfirming(false)}
                   >
@@ -312,17 +374,17 @@ function OrderDetailView({ orderNumber }: { orderNumber: string }) {
               ) : (
                 <button
                   type="button"
-                  className={`mt-4 inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink ${focusRing}`}
+                  className={`mt-4 inline-flex min-h-10 w-full items-center justify-center border border-ink px-4 text-xs font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
                   onClick={() => setConfirming(true)}
                 >
-                  Hủy đơn
+                  Hủy đơn hàng
                 </button>
               )
             ) : null}
           </aside>
         </div>
       ) : null}
-    </section>
+    </AccountShell>
   )
 }
 
