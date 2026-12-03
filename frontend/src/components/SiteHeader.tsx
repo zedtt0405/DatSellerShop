@@ -37,7 +37,10 @@ function navClassName({ isActive }: { isActive: boolean }) {
 function CartLink({ onNavigate }: { onNavigate: () => void }) {
   const { user, isInitializing } = useAuth()
   const { cart } = useCart()
-  const count = !isInitializing && user && hasCustomerRole(user.roles) && cart ? cart.totalQuantity : null
+  const count =
+    !isInitializing && cart && (!user || hasCustomerRole(user.roles)) && (user || cart.totalQuantity > 0)
+      ? cart.totalQuantity
+      : null
 
   return (
     <NavLink to="/cart" className={navClassName} onClick={onNavigate}>
@@ -267,11 +270,16 @@ function AuthActions({
           Thử lại phiên
         </button>
       ) : null}
-      <NavLink to="/login" className={navClassName} onClick={onNavigate}>
+      <NavLink
+        to="/login"
+        className={
+          variant === 'dropdown'
+            ? `ml-2 inline-flex h-10 items-center border border-ink px-4 text-sm font-semibold text-ink transition-colors hover:bg-neon ${focusRing}`
+            : navClassName
+        }
+        onClick={onNavigate}
+      >
         Đăng nhập
-      </NavLink>
-      <NavLink to="/register" className={navClassName} onClick={onNavigate}>
-        Đăng ký
       </NavLink>
     </>
   )

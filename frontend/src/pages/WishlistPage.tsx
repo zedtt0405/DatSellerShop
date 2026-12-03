@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { Link } from 'react-router'
 import { hasCustomerRole } from '../api/cart.ts'
 import { wishlistErrorMessage, type WishlistItemResponse } from '../api/wishlist.ts'
 import { useAuth } from '../auth/auth-context.ts'
@@ -94,20 +94,7 @@ function WishlistLine({
 function WishlistPage() {
   const { user, isInitializing } = useAuth()
   const { wishlist, phase, error, reload, removeProduct, isPending } = useWishlist()
-  const navigate = useNavigate()
   const [actionError, setActionError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (isInitializing || user) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      if (window.location.pathname === '/wishlist') {
-        navigate('/login', { replace: true, state: { from: '/wishlist' } })
-      }
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [isInitializing, user, navigate])
 
   if (isInitializing) {
     return (
@@ -121,9 +108,27 @@ function WishlistPage() {
 
   if (!user) {
     return (
-      <section className="mx-auto max-w-6xl px-4 py-12 md:px-6">
-        <div className="border border-line p-8 text-center">
-          <p className="text-sm text-ash">Đang chuyển đến đăng nhập...</p>
+      <section className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
+        <div className="mx-auto max-w-xl border border-dashed border-line bg-neutral-50/60 p-8 text-center md:p-12">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink md:text-3xl">Danh sách yêu thích</h1>
+          <p className="mt-2.5 text-sm leading-6 text-ash">
+            Đăng nhập để lưu và xem lại những sản phẩm bạn yêu thích trên mọi thiết bị.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              to="/login"
+              state={{ from: '/wishlist' }}
+              className={`inline-flex min-h-11 items-center bg-neon px-6 text-sm font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
+            >
+              Đăng nhập
+            </Link>
+            <Link
+              to="/shop"
+              className={`inline-flex min-h-11 items-center border border-ink bg-white px-6 text-sm font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
+            >
+              Khám phá sản phẩm
+            </Link>
+          </div>
         </div>
       </section>
     )

@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link, useLocation } from 'react-router'
 import { hasCustomerRole } from '../../api/cart.ts'
 import { wishlistErrorMessage } from '../../api/wishlist.ts'
 import { useAuth } from '../../auth/auth-context.ts'
@@ -23,12 +24,22 @@ function HeartIcon({ filled }: { filled: boolean }) {
 function WishlistControl({ productId, variant }: { productId: number; variant: 'icon' | 'label' }) {
   const { user, isInitializing } = useAuth()
   const { phase, wishlisted, isPending, addProduct, removeProduct, reload } = useWishlist()
-  const navigate = useNavigate()
   const location = useLocation()
   const [localError, setLocalError] = useState<string | null>(null)
+  const [loginPromptOpen, setLoginPromptOpen] = useState(false)
   const known = wishlisted(productId)
   const pending = isPending(productId)
   const customer = !isInitializing && user != null && hasCustomerRole(user.roles)
+
+  useEffect(() => {
+    if (!loginPromptOpen) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      setLoginPromptOpen(false)
+    }, 4500)
+    return () => window.clearTimeout(timer)
+  }, [loginPromptOpen])
 
   if (isInitializing) {
     return null
@@ -57,10 +68,6 @@ function WishlistControl({ productId, variant }: { productId: number; variant: '
     }
   }
 
-  function goToLogin() {
-    navigate('/login', { state: { from: `${location.pathname}${location.search}` } })
-  }
-
   const neutral = customer && (known === null || phase === 'loading' || phase === 'unknown')
   const selected = known === true
   const label = pending
@@ -79,7 +86,12 @@ function WishlistControl({ productId, variant }: { productId: number; variant: '
   ].join(' ')
 
   const button = !customer ? (
-    <button type="button" className={className} aria-label="Đăng nhập để yêu thích" onClick={goToLogin}>
+    <button
+      type="button"
+      className={className}
+      aria-label="Yêu thích sản phẩm"
+      onClick={() => setLoginPromptOpen(true)}
+    >
       <HeartIcon filled={false} />
       {variant === 'label' ? <span>Yêu thích</span> : null}
     </button>
@@ -110,6 +122,36 @@ function WishlistControl({ productId, variant }: { productId: number; variant: '
           {localError}
         </p>
       ) : null}
+      {loginPromptOpen && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-20 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 border border-ink bg-white px-4 py-3 shadow-md"
+            >
+              <p className="text-sm font-medium text-ink">Bạn cần đăng nhập để lưu sản phẩm yêu thích.</p>
+              <div className="flex shrink-0 items-center gap-2">
+                <Link
+                  to="/login"
+                  state={{ from: `${location.pathname}${location.search}` }}
+                  onClick={() => setLoginPromptOpen(false)}
+                  className={`inline-flex min-h-9 items-center bg-neon px-3 text-xs font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
+                >
+                  Đăng nhập
+                </Link>
+                <button
+                  type="button"
+                  aria-label="Đóng thông báo"
+                  onClick={() => setLoginPromptOpen(false)}
+                  className={`inline-flex h-8 w-8 items-center justify-center text-sm font-semibold text-ash hover:text-ink ${focusRing}`}
+                >
+                  ×
+                </button>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   )
 }
