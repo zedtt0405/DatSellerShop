@@ -22,21 +22,33 @@ const REVIEW_STATUS: Record<string, string> = {
   HIDDEN: 'Đang bị ẩn',
 }
 
+const RATING_LABEL: Record<number, string> = {
+  1: 'Rất tệ',
+  2: 'Không hài lòng',
+  3: 'Bình thường',
+  4: 'Hài lòng',
+  5: 'Tuyệt vời',
+}
+
 function Stars({ value }: { value: number }) {
   return (
-    <span aria-label={`${value} trên 5 sao`} className="tracking-tight">
-      <span aria-hidden="true" className="text-ink">
-        {'★'.repeat(value)}
-      </span>
-      <span aria-hidden="true" className="text-line">
-        {'★'.repeat(5 - value)}
-      </span>
+    <span aria-label={`${value} trên 5 sao`} className="inline-flex items-center gap-0.5 text-base tracking-tight">
+      {[1, 2, 3, 4, 5].map((star) => (
+        <span key={star} aria-hidden="true" className={star <= value ? 'text-amber-400' : 'text-line'}>
+          ★
+        </span>
+      ))}
     </span>
   )
 }
 
 function formatDate(value: string): string {
   return value.slice(0, 10).split('-').reverse().join('/')
+}
+
+function reviewerInitial(name: string): string {
+  const trimmed = name.trim()
+  return trimmed.length > 0 ? trimmed.charAt(0).toUpperCase() : 'K'
 }
 
 type ProductReviewsProps = { productId: number; slug: string }
@@ -207,216 +219,356 @@ function ProductReviewsSection({ productId, slug }: ProductReviewsProps) {
   const ownReview = ownerId === user?.id ? mine : null
   const ownLoaded = customer && ownerId === user?.id
   const showForm = ownLoaded && (!ownReview || editing)
+  const hasAverage = publicPage != null && publicPage.reviewCount > 0 && publicPage.averageRating != null
 
   return (
-    <section className="mt-12 border-t border-line pt-8">
-      <h2 className="text-2xl font-semibold tracking-tight text-ink">Đánh giá</h2>
-      {!publicPage && !publicError ? <p className="mt-3 text-sm text-ash">Đang tải đánh giá...</p> : null}
-      {publicPage ? (
-        <p className="mt-3 text-sm text-ink">
-          {publicPage.reviewCount} đánh giá
-          {publicPage.reviewCount > 0 && publicPage.averageRating != null
-            ? ` · trung bình ${publicPage.averageRating.toFixed(2)}/5`
-            : ''}
-        </p>
-      ) : null}
-      {publicError ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3" role="alert">
-          <p className="text-sm text-ink">{publicError}</p>
-          <button
-            type="button"
-            className={`inline-flex min-h-11 items-center bg-neon px-4 text-sm font-semibold text-ink ${focusRing}`}
-            onClick={() => setReloadTick((current) => current + 1)}
-          >
-            Thử lại
-          </button>
-        </div>
-      ) : null}
-      {publicPage && publicPage.content.length === 0 ? (
-        <p className="mt-4 text-sm text-ash">Chưa có đánh giá công khai.</p>
-      ) : null}
-      {publicPage && publicPage.content.length > 0 ? (
-        <ul className="mt-4 border-t border-line">
-          {publicPage.content.map((review) => (
-            <li key={review.id} className="border-b border-line py-4">
-              <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-ink">
-                <span>{review.reviewerName}</span>
-                <Stars value={review.rating} />
-                <span className="font-normal text-ash">{formatDate(review.createdAt)}</span>
-              </p>
-              {review.comment ? <p className="mt-2 text-sm leading-6 text-ink">{review.comment}</p> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {publicPage && publicPage.totalPages > 1 ? (
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink disabled:text-ash ${focusRing}`}
-            disabled={publicPage.first}
-            onClick={() => setPage((current) => Math.max(0, current - 1))}
-          >
-            Trang trước
-          </button>
-          <button
-            type="button"
-            className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink disabled:text-ash ${focusRing}`}
-            disabled={publicPage.last}
-            onClick={() => setPage((current) => current + 1)}
-          >
-            Trang sau
-          </button>
-        </div>
-      ) : null}
-
-      {!isInitializing && !user ? (
-        <p className="mt-6 text-sm text-ink">
-          <Link to="/login" state={{ from: `${location.pathname}${location.search}` }} className={`font-semibold underline ${focusRing}`}>
-            Đăng nhập
-          </Link>{' '}
-          để gửi đánh giá.
-        </p>
-      ) : null}
-      {user && !hasCustomerRole(user.roles) ? (
-        <p className="mt-6 text-sm text-ash">Gửi đánh giá dành cho tài khoản khách hàng.</p>
-      ) : null}
-      {customer ? (
-        <div className="mt-6 max-w-xl">
-          {!ownLoaded && !formError ? <p className="text-sm text-ash">Đang kiểm tra đánh giá của bạn...</p> : null}
-          {ownLoaded && !ownReview ? (
-            <p className="text-sm leading-6 text-ash">
-              Chỉ đánh giá được sản phẩm trong đơn đã giao. Máy chủ kiểm tra điều kiện khi gửi.
+    <section aria-labelledby="reviews-heading" className="mt-12 border-t border-line pt-10">
+      {/* Header + Rating Summary */}
+      <div className="flex flex-col gap-4 border border-line bg-neutral-50/70 p-5 sm:flex-row sm:items-center sm:justify-between md:p-6">
+        <div>
+          <h2 id="reviews-heading" className="text-xl font-semibold tracking-tight text-ink md:text-2xl">
+            Đánh giá sản phẩm
+          </h2>
+          {!publicPage && !publicError ? (
+            <p className="mt-1 text-sm text-ash">Đang tải đánh giá...</p>
+          ) : publicPage && publicPage.reviewCount > 0 ? (
+            <p className="mt-1 text-sm text-ash">
+              {publicPage.reviewCount} đánh giá từ khách hàng đã mua
             </p>
           ) : null}
-          {ownReview && !editing ? (
-            <div className="mt-4 border border-line p-4">
-              <p className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-ink">
-                <span>Đánh giá của bạn</span>
-                <Stars value={ownReview.rating} />
-                <span className={ownReview.status === 'HIDDEN' ? 'bg-sun px-2 py-0.5 font-normal' : 'font-normal text-ash'}>
-                  {REVIEW_STATUS[ownReview.status] ?? ownReview.status}
-                </span>
+        </div>
+
+        {publicPage ? (
+          <div className="flex items-center gap-4 border border-line bg-white px-4 py-3">
+            <div className="text-center">
+              <span className="text-2xl font-bold text-ink">
+                {hasAverage ? publicPage.averageRating!.toFixed(1) : '—'}
+              </span>
+              <span className="text-xs text-ash"> / 5</span>
+            </div>
+            <div className="border-l border-line pl-4">
+              <Stars value={hasAverage ? Math.round(publicPage.averageRating!) : 0} />
+              <p className="mt-0.5 text-xs text-ash">{publicPage.reviewCount} lượt đánh giá</p>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* 2-Column Layout: Public Reviews + Customer Review Form */}
+      <div className="mt-8 grid gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Left: Public Reviews List */}
+        <div className="lg:col-span-7">
+          {publicError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-ink bg-sun/30 p-4" role="alert">
+              <p className="text-sm text-ink">{publicError}</p>
+              <button
+                type="button"
+                className={`inline-flex min-h-10 items-center bg-neon px-4 text-xs font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
+                onClick={() => setReloadTick((current) => current + 1)}
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : null}
+
+          {publicPage && publicPage.content.length === 0 ? (
+            <div className="border border-dashed border-line bg-neutral-50/40 p-8 text-center">
+              <p className="text-sm font-semibold text-ink">Chưa có đánh giá nào</p>
+              <p className="mt-1.5 text-xs text-ash">
+                Hãy là người đầu tiên chia sẻ cảm nhận sau khi nhận hàng thành công.
               </p>
-              {ownReview.comment ? <p className="mt-2 text-sm text-ink">{ownReview.comment}</p> : null}
-              <div className="mt-4 flex flex-wrap gap-3">
+            </div>
+          ) : null}
+
+          {publicPage && publicPage.content.length > 0 ? (
+            <ul className="space-y-4">
+              {publicPage.content.map((review) => (
+                <li key={review.id} className="border border-line bg-white p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center bg-ink text-xs font-bold text-white"
+                      >
+                        {reviewerInitial(review.reviewerName)}
+                      </span>
+                      <div>
+                        <p className="text-sm font-semibold text-ink">{review.reviewerName}</p>
+                        <div className="mt-0.5 flex items-center gap-2">
+                          <Stars value={review.rating} />
+                          <span className="text-xs text-ash">{formatDate(review.createdAt)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {review.comment ? (
+                    <p className="mt-3 text-sm leading-6 whitespace-pre-line text-ink">{review.comment}</p>
+                  ) : null}
+
+                  {review.adminReply ? (
+                    <div className="mt-4 border-l-2 border-neon bg-neutral-50 px-4 py-3">
+                      <p className="text-xs font-semibold text-ink">
+                        Phản hồi từ DatSellerShop
+                        {review.repliedAt ? (
+                          <span className="font-normal text-ash"> · {formatDate(review.repliedAt)}</span>
+                        ) : null}
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-ash">{review.adminReply}</p>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {publicPage && publicPage.totalPages > 1 ? (
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <span className="text-xs text-ash">
+                Trang {page + 1} / {publicPage.totalPages}
+              </span>
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink ${focusRing}`}
-                  onClick={() => {
-                    setRating(ownReview.rating)
-                    setComment(ownReview.comment ?? '')
-                    setConfirmDelete(false)
-                    setNotice(null)
-                    setFormError(null)
-                    setEditing(true)
-                  }}
+                  className={`inline-flex min-h-10 items-center border border-ink px-4 text-xs font-semibold text-ink hover:bg-neutral-100 disabled:border-line disabled:text-ash ${focusRing}`}
+                  disabled={publicPage.first}
+                  onClick={() => setPage((current) => Math.max(0, current - 1))}
                 >
-                  Sửa
+                  Trang trước
                 </button>
-                {confirmDelete ? (
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-11 items-center bg-ink px-4 text-sm font-semibold text-white disabled:bg-line ${focusRing}`}
-                    disabled={submitting}
-                    onClick={() => void remove()}
-                  >
-                    {submitting ? 'Đang xóa...' : 'Xác nhận xóa'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-11 items-center text-sm font-semibold text-ink underline ${focusRing}`}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    Xóa
-                  </button>
-                )}
-                {confirmDelete ? (
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-11 items-center px-2 text-sm font-semibold text-ink underline ${focusRing}`}
-                    disabled={submitting}
-                    onClick={() => setConfirmDelete(false)}
-                  >
-                    Giữ lại
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className={`inline-flex min-h-10 items-center border border-ink px-4 text-xs font-semibold text-ink hover:bg-neutral-100 disabled:border-line disabled:text-ash ${focusRing}`}
+                  disabled={publicPage.last}
+                  onClick={() => setPage((current) => current + 1)}
+                >
+                  Trang sau
+                </button>
               </div>
             </div>
           ) : null}
-          {showForm ? (
-            <form
-              className="mt-4"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void submit()
-              }}
-            >
-              <fieldset>
-                <legend className="text-sm text-ink">Số sao</legend>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {[1, 2, 3, 4, 5].map((value) => (
-                    <label key={value} className="inline-flex min-h-11 items-center gap-2 border border-line px-3 text-sm text-ink">
-                      <input
-                        type="radio"
-                        aria-label={`${value} sao`}
-                        name={`rating-${productId}`}
-                        checked={rating === value}
-                        onChange={() => setRating(value)}
-                      />
-                      {value}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-              <label className="mt-4 block text-sm text-ink">
-                Nội dung
-                <textarea
-                  value={comment}
-                  maxLength={COMMENT_MAX}
-                  onChange={(event) => setComment(event.target.value)}
-                  className="mt-2 min-h-24 w-full border border-line px-3 py-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                />
-              </label>
-              <p className="mt-1 text-xs text-ash">
-                Không bắt buộc · {comment.trim().length}/{COMMENT_MAX} ký tự
-              </p>
-              {rating < 1 ? <p className="mt-2 text-sm text-ash">Chọn số sao từ 1 đến 5.</p> : null}
-              <div className="mt-4 flex flex-wrap gap-3">
-                <button
-                  type="submit"
-                  className={`inline-flex min-h-11 items-center bg-neon px-4 text-sm font-semibold text-ink disabled:bg-line ${focusRing}`}
-                  disabled={submitting || rating < 1 || comment.trim().length > COMMENT_MAX}
+        </div>
+
+        {/* Right: Write / Manage Own Review */}
+        <div className="lg:col-span-5">
+          <div className="border border-ink bg-white p-5 md:p-6">
+            <h3 className="text-base font-semibold text-ink">
+              {ownReview && !editing ? 'Đánh giá của bạn' : ownReview ? 'Chỉnh sửa đánh giá' : 'Viết đánh giá'}
+            </h3>
+
+            {!isInitializing && !user ? (
+              <div className="mt-3 border border-line bg-neutral-50 p-4 text-sm text-ink">
+                <p className="text-ash">Đăng nhập tài khoản khách hàng để gửi đánh giá sau khi mua hàng.</p>
+                <Link
+                  to="/login"
+                  state={{ from: `${location.pathname}${location.search}` }}
+                  className={`mt-3 inline-flex min-h-10 items-center bg-neon px-4 text-xs font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
                 >
-                  {submitting ? 'Đang gửi...' : ownReview ? 'Lưu đánh giá' : 'Gửi đánh giá'}
-                </button>
-                {ownReview ? (
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink ${focusRing}`}
-                    disabled={submitting}
-                    onClick={() => {
-                      setRating(ownReview.rating)
-                      setComment(ownReview.comment ?? '')
-                      setFormError(null)
-                      setEditing(false)
+                  Đăng nhập ngay
+                </Link>
+              </div>
+            ) : null}
+
+            {user && !hasCustomerRole(user.roles) ? (
+              <p className="mt-3 border border-line bg-neutral-50 p-4 text-sm text-ash">
+                Chức năng gửi đánh giá chỉ dành cho tài khoản khách hàng.
+              </p>
+            ) : null}
+
+            {customer ? (
+              <div className="mt-3">
+                {!ownLoaded && !formError ? (
+                  <p className="text-sm text-ash">Đang kiểm tra đánh giá của bạn...</p>
+                ) : null}
+
+                {ownLoaded && !ownReview ? (
+                  <p className="border border-line bg-neutral-50 px-3.5 py-2.5 text-xs leading-5 text-ash">
+                    Chỉ đánh giá được sản phẩm thuộc đơn hàng đã giao thành công.
+                  </p>
+                ) : null}
+
+                {ownReview && !editing ? (
+                  <div className="mt-3 border border-line bg-neutral-50/70 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Stars value={ownReview.rating} />
+                      <span
+                        className={`px-2 py-0.5 text-[11px] font-semibold ${
+                          ownReview.status === 'HIDDEN' ? 'bg-sun text-ink' : 'border border-line bg-white text-ash'
+                        }`}
+                      >
+                        {REVIEW_STATUS[ownReview.status] ?? ownReview.status}
+                      </span>
+                    </div>
+                    {ownReview.comment ? (
+                      <p className="mt-3 text-sm leading-6 text-ink">{ownReview.comment}</p>
+                    ) : null}
+                    <div className="mt-4 flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        className={`inline-flex min-h-10 items-center border border-ink bg-white px-4 text-xs font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
+                        onClick={() => {
+                          setRating(ownReview.rating)
+                          setComment(ownReview.comment ?? '')
+                          setConfirmDelete(false)
+                          setNotice(null)
+                          setFormError(null)
+                          setEditing(true)
+                        }}
+                      >
+                        Sửa đánh giá
+                      </button>
+                      {confirmDelete ? (
+                        <>
+                          <button
+                            type="button"
+                            className={`inline-flex min-h-10 items-center bg-ink px-4 text-xs font-semibold text-white disabled:bg-line ${focusRing}`}
+                            disabled={submitting}
+                            onClick={() => void remove()}
+                          >
+                            {submitting ? 'Đang xóa...' : 'Xác nhận xóa'}
+                          </button>
+                          <button
+                            type="button"
+                            className={`inline-flex min-h-10 items-center border border-line px-3 text-xs font-semibold text-ink hover:border-ink ${focusRing}`}
+                            disabled={submitting}
+                            onClick={() => setConfirmDelete(false)}
+                          >
+                            Giữ lại
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`inline-flex min-h-10 items-center px-3 text-xs font-semibold text-ash underline hover:text-ink ${focusRing}`}
+                          onClick={() => setConfirmDelete(true)}
+                        >
+                          Xóa
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+
+                {showForm ? (
+                  <form
+                    className="mt-4 space-y-4"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void submit()
                     }}
                   >
-                    Hủy sửa
-                  </button>
+                    <fieldset>
+                      <div className="flex items-center justify-between">
+                        <legend className="text-xs font-semibold uppercase tracking-wide text-ash">
+                          Chất lượng sản phẩm
+                        </legend>
+                        {rating > 0 ? (
+                          <span className="text-xs font-semibold text-ink">{RATING_LABEL[rating]}</span>
+                        ) : null}
+                      </div>
+                      <div className="mt-2 flex items-center gap-1.5">
+                        {[1, 2, 3, 4, 5].map((value) => {
+                          const selected = rating === value
+                          const filled = rating >= value
+                          return (
+                            <label
+                              key={value}
+                              className={`inline-flex h-10 w-10 cursor-pointer items-center justify-center transition-transform hover:scale-110 ${focusRing}`}
+                              title={`${value} sao - ${RATING_LABEL[value]}`}
+                            >
+                              <input
+                                type="radio"
+                                className="sr-only"
+                                aria-label={`${value} sao`}
+                                name={`rating-${productId}`}
+                                checked={selected}
+                                onChange={() => setRating(value)}
+                              />
+                              <svg
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                className={`h-8 w-8 transition-colors ${
+                                  filled ? 'fill-amber-400 text-amber-400' : 'fill-neutral-100 text-line hover:text-amber-300'
+                                }`}
+                              >
+                                <path
+                                  d="M12 2.5l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.3l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94L12 2.5z"
+                                  stroke="currentColor"
+                                  strokeWidth="1.2"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </fieldset>
+
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label htmlFor={`review-comment-${productId}`} className="text-xs font-semibold uppercase tracking-wide text-ash">
+                          Nhận xét của bạn
+                        </label>
+                        <span className="text-[11px] text-ash">
+                          {comment.trim().length}/{COMMENT_MAX}
+                        </span>
+                      </div>
+                      <textarea
+                        id={`review-comment-${productId}`}
+                        value={comment}
+                        maxLength={COMMENT_MAX}
+                        placeholder="Chia sẻ trải nghiệm về chất liệu, đường may, form dáng..."
+                        onChange={(event) => setComment(event.target.value)}
+                        className={`mt-2 min-h-28 w-full border border-line bg-white px-3.5 py-2.5 text-sm text-ink placeholder:text-ash/60 ${focusRing}`}
+                      />
+                    </div>
+
+                    {rating < 1 ? (
+                      <p className="text-xs text-ash">Vui lòng chọn từ 1 đến 5 sao để gửi đánh giá.</p>
+                    ) : null}
+
+                    <div className="flex flex-wrap gap-2.5">
+                      <button
+                        type="submit"
+                        className={`inline-flex min-h-11 flex-1 items-center justify-center bg-neon px-5 text-sm font-semibold text-ink transition-colors hover:bg-neon/80 disabled:cursor-not-allowed disabled:bg-line disabled:text-ash ${focusRing}`}
+                        disabled={submitting || rating < 1 || comment.trim().length > COMMENT_MAX}
+                      >
+                        {submitting ? 'Đang gửi...' : ownReview ? 'Lưu thay đổi' : 'Gửi đánh giá'}
+                      </button>
+                      {ownReview ? (
+                        <button
+                          type="button"
+                          className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
+                          disabled={submitting}
+                          onClick={() => {
+                            setRating(ownReview.rating)
+                            setComment(ownReview.comment ?? '')
+                            setFormError(null)
+                            setEditing(false)
+                          }}
+                        >
+                          Hủy
+                        </button>
+                      ) : null}
+                    </div>
+                  </form>
+                ) : null}
+
+                {formError ? (
+                  <p className="mt-3 border border-ink bg-sun/40 px-3 py-2 text-xs font-medium text-ink" role="alert">
+                    {formError}
+                  </p>
+                ) : null}
+                {notice ? (
+                  <p className="mt-3 border border-ink bg-neon/20 px-3 py-2 text-xs font-medium text-ink" role="status">
+                    {notice}
+                  </p>
                 ) : null}
               </div>
-            </form>
-          ) : null}
-          {formError ? (
-            <p className="mt-3 text-sm text-ink" role="alert">
-              {formError}
-            </p>
-          ) : null}
-          {notice ? <p className="mt-3 text-sm text-ink">{notice}</p> : null}
+            ) : null}
+          </div>
         </div>
-      ) : null}
+      </div>
     </section>
   )
 }

@@ -16,6 +16,8 @@ export type PublicReview = {
   id: number
   rating: number
   comment: string | null
+  adminReply: string | null
+  repliedAt: string | null
   reviewerName: string
   createdAt: string
   updatedAt: string
@@ -260,6 +262,8 @@ function readPublic(payload: unknown): PublicReview {
     id,
     rating,
     comment: readOptionalString(payload.comment),
+    adminReply: readOptionalString(payload.adminReply),
+    repliedAt: readOptionalString(payload.repliedAt),
     reviewerName: payload.reviewerName,
     createdAt: payload.createdAt,
     updatedAt: payload.updatedAt,

@@ -110,6 +110,20 @@ export type BrandResponse = {
   updatedAt: string
 }
 
+export type ColorResponse = {
+  id: number
+  name: string
+  hexCode: string | null
+  active: boolean
+}
+
+export type SizeResponse = {
+  id: number
+  name: string
+  displayOrder: number
+  active: boolean
+}
+
 export const PRODUCT_SORTS = [
   'createdAt,desc',
   'createdAt,asc',
