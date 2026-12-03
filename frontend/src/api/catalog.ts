@@ -141,6 +141,12 @@ export type ProductListQuery = {
   q?: string
   category?: string
   brand?: string
+  sizeName?: string
+  color?: string
+  inStock?: boolean
+  featured?: boolean
+  minPrice?: number
+  maxPrice?: number
   sort?: ProductSort
   page: number
   size: number
@@ -243,6 +249,24 @@ export async function listProducts(
   if (query.brand) {
     params.set('brand', query.brand)
   }
+  if (query.sizeName) {
+    params.set('sizeName', query.sizeName)
+  }
+  if (query.color) {
+    params.set('color', query.color)
+  }
+  if (query.inStock !== undefined) {
+    params.set('inStock', String(query.inStock))
+  }
+  if (query.featured !== undefined) {
+    params.set('featured', String(query.featured))
+  }
+  if (query.minPrice !== undefined) {
+    params.set('minPrice', String(query.minPrice))
+  }
+  if (query.maxPrice !== undefined) {
+    params.set('maxPrice', String(query.maxPrice))
+  }
   if (query.sort && query.sort !== DEFAULT_PRODUCT_SORT) {
     params.set('sort', query.sort)
   }
@@ -269,6 +293,22 @@ export async function listBrands(signal?: AbortSignal): Promise<BrandResponse[]>
     throw new CatalogApiError('Dữ liệu thương hiệu không đúng định dạng.', 200)
   }
   return brands as BrandResponse[]
+}
+
+export async function listColors(signal?: AbortSignal): Promise<ColorResponse[]> {
+  const colors = await getJson<unknown>('/api/colors', signal)
+  if (!Array.isArray(colors)) {
+    throw new CatalogApiError('Dữ liệu màu sắc không đúng định dạng.', 200)
+  }
+  return colors as ColorResponse[]
+}
+
+export async function listSizes(signal?: AbortSignal): Promise<SizeResponse[]> {
+  const sizes = await getJson<unknown>('/api/sizes', signal)
+  if (!Array.isArray(sizes)) {
+    throw new CatalogApiError('Dữ liệu kích thước không đúng định dạng.', 200)
+  }
+  return sizes as SizeResponse[]
 }
 
 function isProductDetail(value: unknown): value is ProductDetailResponse {
