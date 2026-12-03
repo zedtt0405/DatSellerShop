@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import { cartErrorMessage, hasCustomerRole } from '../api/cart.ts'
 import {
   CatalogApiError,
@@ -269,18 +269,22 @@ function ProductGallery({
 function PurchasePanel({
   variant,
   inStock,
-  productId,
+  product,
   onOpenTryOn,
 }: {
   variant: ProductVariantResponse | null
   inStock: boolean
-  productId: number
+  product: {
+    id: number
+    name: string
+    slug: string
+    primaryImageUrl: string | null
+    effectivePrice: number
+  }
   onOpenTryOn: () => void
 }) {
   const { user, isInitializing } = useAuth()
   const { addItem, isMutating } = useCart()
-  const navigate = useNavigate()
-  const location = useLocation()
   const max =
     variant != null && typeof variant.stockQuantity === 'number' && variant.stockQuantity > 0
       ? variant.stockQuantity
@@ -304,13 +308,22 @@ function PurchasePanel({
     if (!variant || !canAdd || isMutating || isInitializing) {
       return
     }
-    if (!user) {
-      navigate('/login', { state: { from: `${location.pathname}${location.search}` } })
-      return
-    }
     setFeedback(null)
     try {
-      const applied = await addItem(variant.id, quantity)
+      const applied = await addItem(variant.id, quantity, {
+        sku: variant.sku ?? '',
+        product: {
+          id: product.id,
+          name: product.name,
+          slug: product.slug,
+          primaryImageUrl: product.primaryImageUrl,
+        },
+        size: variant.size ?? null,
+        color: variant.color ?? null,
+        unitPrice: product.effectivePrice,
+        stockQuantity: variant.stockQuantity ?? null,
+        available: inStock,
+      })
       if (applied) {
         setFeedback({ variantId: variant.id, kind: 'ok', text: 'Đã thêm vào giỏ hàng.' })
       }
@@ -401,7 +414,7 @@ function PurchasePanel({
         </button>
 
         <div className="[&>button]:mt-0 [&>p]:mt-0">
-          <WishlistControl productId={productId} variant="label" />
+          <WishlistControl productId={product.id} variant="label" />
         </div>
       </div>
 
@@ -710,7 +723,13 @@ function ProductDetailPage() {
           <PurchasePanel
             variant={selectedVariant}
             inStock={inStock}
-            productId={product.id}
+            product={{
+              id: product.id,
+              name: product.name,
+              slug: product.slug,
+              primaryImageUrl: preferredImage(images)?.imageUrl ?? null,
+              effectivePrice: product.effectivePrice,
+            }}
             onOpenTryOn={() => setTryOnOpen(true)}
           />
 

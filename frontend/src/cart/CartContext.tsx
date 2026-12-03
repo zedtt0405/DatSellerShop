@@ -12,6 +12,18 @@ import {
 } from '../api/cart.ts'
 import { useAuth } from '../auth/auth-context.ts'
 import { CartContext, type CartContextValue } from './cart-context.ts'
+import {
+  GUEST_CART_STORAGE_KEY,
+  addGuestCartEntry,
+  clearGuestCartEntries,
+  readGuestCartEntries,
+  removeGuestCartEntry,
+  toGuestCartResponse,
+  updateGuestCartEntry,
+  writeGuestCartEntries,
+  type GuestCartEntry,
+  type GuestCartMeta,
+} from './guestCart.ts'
 
 function withoutItem(current: CartResponse, itemId: number): CartResponse {
   const items = current.items.filter((item) => item.id !== itemId)
@@ -35,7 +47,9 @@ function summarize(id: number | null, items: CartResponse['items']): CartRespons
 
 function CartProvider({ children }: { children: ReactNode }) {
   const { user, isInitializing, getAccessToken, expireSession } = useAuth()
+  const isGuest = !isInitializing && !user
   const customerId = !isInitializing && user && hasCustomerRole(user.roles) ? user.id : null
+  const [guestEntries, setGuestEntries] = useState<GuestCartEntry[]>(() => readGuestCartEntries())
   const [cart, setCart] = useState<CartResponse | null>(null)
   const [ownerId, setOwnerId] = useState<number | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -43,8 +57,19 @@ function CartProvider({ children }: { children: ReactNode }) {
   const [errorState, setErrorState] = useState<{ ownerId: number; message: string } | null>(null)
   const requestSeq = useRef(0)
 
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === GUEST_CART_STORAGE_KEY || event.key === null) {
+        setGuestEntries(readGuestCartEntries())
+      }
+    }
+    window.addEventListener('storage', handleStorage)
+    return () => window.removeEventListener('storage', handleStorage)
+  }, [])
+
+  const guestCart = useMemo(() => toGuestCartResponse(guestEntries), [guestEntries])
   const error = errorState && errorState.ownerId === customerId ? errorState.message : null
-  const visibleCart = customerId != null && ownerId === customerId ? cart : null
+  const visibleCart = customerId != null ? (ownerId === customerId ? cart : null) : isGuest ? guestCart : null
   const isLoading = customerId != null && (refreshing || (ownerId !== customerId && error == null))
 
   const stillCurrent = useCallback(
@@ -91,8 +116,45 @@ function CartProvider({ children }: { children: ReactNode }) {
     async (token: string, owner: number, seq: number, signal?: AbortSignal) => {
       setRefreshing(true)
       try {
+        const pendingGuest = readGuestCartEntries()
+        let syncWarning: string | null = null
+
+        if (pendingGuest.length > 0) {
+          let networkBlocked = false
+          for (const entry of pendingGuest) {
+            if (!stillCurrent(token, seq)) {
+              return
+            }
+            try {
+              await addCartItem(token, entry.variantId, entry.quantity, signal)
+            } catch (caught) {
+              if (caught instanceof Error && caught.name === 'AbortError') {
+                return
+              }
+              if (caught instanceof CartApiError && caught.status === 401) {
+                if (stillCurrent(token, seq)) {
+                  expireSession(token)
+                }
+                return
+              }
+              if (caught instanceof CartApiError && (caught.status === 400 || caught.status === 404)) {
+                syncWarning = 'Một số sản phẩm trong giỏ tạm không thể đồng bộ do hết hàng hoặc không khả dụng.'
+                continue
+              }
+              networkBlocked = true
+              break
+            }
+          }
+          if (!networkBlocked && stillCurrent(token, seq)) {
+            clearGuestCartEntries()
+            setGuestEntries([])
+          }
+        }
+
         const next = await getCart(token, signal)
-        acceptCart(next, token, seq, owner)
+        if (acceptCart(next, token, seq, owner) && syncWarning) {
+          rememberError(owner, syncWarning)
+        }
       } catch (caught) {
         fail(caught, token, seq, owner, 'Không tải được giỏ hàng.')
       } finally {
@@ -101,7 +163,7 @@ function CartProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [acceptCart, fail],
+    [acceptCart, expireSession, fail, rememberError, stillCurrent],
   )
 
   useEffect(() => {
@@ -129,6 +191,10 @@ function CartProvider({ children }: { children: ReactNode }) {
   }, [customerId, getAccessToken, load])
 
   const reload = useCallback(async () => {
+    if (isGuest) {
+      setGuestEntries(readGuestCartEntries())
+      return
+    }
     const token = getAccessToken()
     const owner = customerId
     if (!token || owner == null) {
@@ -137,10 +203,19 @@ function CartProvider({ children }: { children: ReactNode }) {
     setErrorState((current) => (current?.ownerId === owner ? null : current))
     const seq = ++requestSeq.current
     await load(token, owner, seq)
-  }, [customerId, getAccessToken, load])
+  }, [customerId, getAccessToken, isGuest, load])
 
   const addItem = useCallback(
-    async (variantId: number, quantity: number) => {
+    async (variantId: number, quantity: number, guestMeta?: GuestCartMeta) => {
+      if (isGuest) {
+        if (!guestMeta) {
+          return false
+        }
+        const nextEntries = addGuestCartEntry(readGuestCartEntries(), variantId, quantity, guestMeta)
+        writeGuestCartEntries(nextEntries)
+        setGuestEntries(nextEntries)
+        return true
+      }
       const token = getAccessToken()
       const owner = customerId
       if (!token || owner == null) {
@@ -163,11 +238,17 @@ function CartProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [acceptCart, customerId, fail, getAccessToken],
+    [acceptCart, customerId, fail, getAccessToken, isGuest],
   )
 
   const updateItem = useCallback(
     async (itemId: number, quantity: number) => {
+      if (isGuest) {
+        const nextEntries = updateGuestCartEntry(readGuestCartEntries(), itemId, quantity)
+        writeGuestCartEntries(nextEntries)
+        setGuestEntries(nextEntries)
+        return true
+      }
       const token = getAccessToken()
       const owner = customerId
       if (!token || owner == null) {
@@ -190,11 +271,17 @@ function CartProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [acceptCart, customerId, fail, getAccessToken],
+    [acceptCart, customerId, fail, getAccessToken, isGuest],
   )
 
   const removeItem = useCallback(
     async (itemId: number) => {
+      if (isGuest) {
+        const nextEntries = removeGuestCartEntry(readGuestCartEntries(), itemId)
+        writeGuestCartEntries(nextEntries)
+        setGuestEntries(nextEntries)
+        return true
+      }
       const token = getAccessToken()
       const owner = customerId
       if (!token || owner == null) {
@@ -235,10 +322,15 @@ function CartProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [acceptCart, customerId, expireSession, fail, getAccessToken, rememberError, stillCurrent],
+    [acceptCart, customerId, expireSession, fail, getAccessToken, isGuest, rememberError, stillCurrent],
   )
 
   const clearItems = useCallback(async () => {
+    if (isGuest) {
+      clearGuestCartEntries()
+      setGuestEntries([])
+      return true
+    }
     const token = getAccessToken()
     const owner = customerId
     if (!token || owner == null) {
@@ -278,11 +370,12 @@ function CartProvider({ children }: { children: ReactNode }) {
         setMutating(false)
       }
     }
-  }, [acceptCart, customerId, expireSession, fail, getAccessToken, rememberError, stillCurrent])
+  }, [acceptCart, customerId, expireSession, fail, getAccessToken, isGuest, rememberError, stillCurrent])
 
   const value = useMemo<CartContextValue>(
     () => ({
       cart: visibleCart,
+      isGuest,
       isLoading,
       isMutating,
       error,
@@ -292,7 +385,7 @@ function CartProvider({ children }: { children: ReactNode }) {
       removeItem,
       clearItems,
     }),
-    [visibleCart, isLoading, isMutating, error, reload, addItem, updateItem, removeItem, clearItems],
+    [visibleCart, isGuest, isLoading, isMutating, error, reload, addItem, updateItem, removeItem, clearItems],
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

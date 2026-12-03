@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { Link } from 'react-router'
 import { cartErrorMessage, hasCustomerRole, type CartItemResponse } from '../api/cart.ts'
 import { useAuth } from '../auth/auth-context.ts'
 import { useCart } from '../cart/cart-context.ts'
@@ -169,22 +169,9 @@ function CartLine({
 
 function CartPage() {
   const { user, isInitializing } = useAuth()
-  const { cart, isLoading, isMutating, error, reload, updateItem, removeItem, clearItems } = useCart()
-  const navigate = useNavigate()
+  const { cart, isGuest, isLoading, isMutating, error, reload, updateItem, removeItem, clearItems } = useCart()
   const [actionError, setActionError] = useState<string | null>(null)
   const [confirmClear, setConfirmClear] = useState(false)
-
-  useEffect(() => {
-    if (isInitializing || user) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      if (window.location.pathname === '/cart') {
-        navigate('/login', { replace: true, state: { from: '/cart' } })
-      }
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [isInitializing, user, navigate])
 
   if (isInitializing) {
     return (
@@ -196,17 +183,7 @@ function CartPage() {
     )
   }
 
-  if (!user) {
-    return (
-      <section className="mx-auto max-w-6xl px-4 py-12 md:px-6">
-        <div className="border border-line p-8 text-center">
-          <p className="text-sm text-ash">Đang chuyển đến đăng nhập...</p>
-        </div>
-      </section>
-    )
-  }
-
-  if (!hasCustomerRole(user.roles)) {
+  if (user && !hasCustomerRole(user.roles)) {
     return (
       <section className="mx-auto max-w-6xl px-4 py-12 md:px-6 md:py-16">
         <div className="max-w-xl border border-ink p-6 md:p-8">
@@ -375,13 +352,29 @@ function CartPage() {
               </p>
             ) : null}
 
+            {isGuest ? (
+              <p className="mt-4 border border-line bg-neutral-50 px-3 py-2 text-xs text-ash">
+                Giỏ hàng tạm đang được lưu trên trình duyệt. Đăng nhập để đồng bộ và thanh toán.
+              </p>
+            ) : null}
+
             <div className="mt-5 space-y-2.5">
-              <Link
-                to="/checkout"
-                className={`inline-flex min-h-12 w-full items-center justify-center bg-neon px-4 text-sm font-semibold text-ink transition-colors hover:bg-neon/80 ${focusRing}`}
-              >
-                Tiến hành thanh toán
-              </Link>
+              {isGuest ? (
+                <Link
+                  to="/login"
+                  state={{ from: '/checkout' }}
+                  className={`inline-flex min-h-12 w-full items-center justify-center bg-neon px-4 text-sm font-semibold text-ink transition-colors hover:bg-neon/80 ${focusRing}`}
+                >
+                  Đăng nhập để thanh toán
+                </Link>
+              ) : (
+                <Link
+                  to="/checkout"
+                  className={`inline-flex min-h-12 w-full items-center justify-center bg-neon px-4 text-sm font-semibold text-ink transition-colors hover:bg-neon/80 ${focusRing}`}
+                >
+                  Tiến hành thanh toán
+                </Link>
+              )}
 
               {confirmClear ? (
                 <div className="flex gap-2 border border-line bg-neutral-50 p-2.5">
