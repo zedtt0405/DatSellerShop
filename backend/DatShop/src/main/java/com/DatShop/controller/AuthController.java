@@ -1,11 +1,16 @@
 package com.DatShop.controller;
 
 import com.DatShop.dto.auth.AuthResponse;
+import com.DatShop.dto.auth.ChangePasswordRequest;
 import com.DatShop.dto.auth.CurrentUserResponse;
+import com.DatShop.dto.auth.ForgotPasswordRequest;
 import com.DatShop.dto.auth.LoginRequest;
 import com.DatShop.dto.auth.RegisterRequest;
+import com.DatShop.dto.auth.ResetPasswordRequest;
 import com.DatShop.exception.ApiError;
 import com.DatShop.service.AuthService;
+import com.DatShop.service.PasswordResetService;
+import java.util.Map;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -33,9 +38,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, PasswordResetService passwordResetService) {
         this.authService = authService;
+        this.passwordResetService = passwordResetService;
     }
 
     @Operation(summary = "Register a customer account")
@@ -80,5 +87,30 @@ public class AuthController {
     @GetMapping("/me")
     public CurrentUserResponse me(Authentication authentication) {
         return authService.currentUser(authentication.getName());
+    }
+
+    @Operation(summary = "Change password for the authenticated user")
+    @PostMapping("/change-password")
+    public Map<String, String> changePassword(
+            Authentication authentication,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(authentication.getName(), request);
+        return Map.of("message", "Đổi mật khẩu thành công.");
+    }
+
+    @Operation(summary = "Request a password reset OTP email")
+    @SecurityRequirements
+    @PostMapping("/forgot-password")
+    public Map<String, String> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordResetService.sendResetOtp(request.email());
+        return Map.of("message", "Nếu email tồn tại trong hệ thống, mã xác thực gồm 6 chữ số đã được gửi tới hộp thư của bạn.");
+    }
+
+    @Operation(summary = "Reset password with email OTP")
+    @SecurityRequirements
+    @PostMapping("/reset-password")
+    public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request.email(), request.otp(), request.newPassword());
+        return Map.of("message", "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.");
     }
 }

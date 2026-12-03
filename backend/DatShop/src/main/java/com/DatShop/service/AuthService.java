@@ -1,9 +1,11 @@
 package com.DatShop.service;
 
 import com.DatShop.dto.auth.AuthResponse;
+import com.DatShop.dto.auth.ChangePasswordRequest;
 import com.DatShop.dto.auth.CurrentUserResponse;
 import com.DatShop.dto.auth.LoginRequest;
 import com.DatShop.dto.auth.RegisterRequest;
+import com.DatShop.exception.BusinessRuleException;
 import com.DatShop.exception.DuplicateAccountException;
 import com.DatShop.mapper.UserMapper;
 import com.DatShop.model.Role;
@@ -110,6 +112,22 @@ public class AuthService {
             throw new DisabledException("Account is not active");
         }
         return UserMapper.toCurrentUser(user);
+    }
+
+    @Transactional
+    public void changePassword(String username, ChangePasswordRequest request) {
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new BadCredentialsException(INVALID_CREDENTIALS));
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new DisabledException("Account is not active");
+        }
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new BusinessRuleException("Mật khẩu hiện tại không đúng.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new BusinessRuleException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
     }
 
     private static String normalizePhone(String phoneNumber) {
