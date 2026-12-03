@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import {
   AccountApiError,
   accountErrorMessage,
   createAddress,
   deleteAddress,
+  formatAddress,
   listAddresses,
   setDefaultAddress,
   updateAddress,
@@ -12,6 +13,8 @@ import {
   type AddressInput,
   type AddressResponse,
 } from '../api/account.ts'
+import AccountShell from '../components/account/AccountShell.tsx'
+import AddressLocationSelects from '../components/shop/AddressLocationSelects.tsx'
 import { useAuth } from '../auth/auth-context.ts'
 
 const emptyForm = (): AddressInput => ({
@@ -273,22 +276,22 @@ function AddressBook() {
   }
 
   return (
-    <section className="mx-auto max-w-3xl px-4 py-12 md:px-6 md:py-16">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">Địa chỉ</h1>
-        <Link to="/profile" className={`inline-flex min-h-11 items-center text-sm font-semibold text-ink underline ${focusRing}`}>
-          Tài khoản
-        </Link>
-      </div>
-
-      {phase === 'loading' ? <p className="mt-8 text-sm text-ash">Đang tải địa chỉ...</p> : null}
+    <AccountShell
+      activeTab="addresses"
+      title="Sổ địa chỉ"
+    >
+      {phase === 'loading' ? (
+        <div className="border border-line bg-white p-8 text-center">
+          <p className="text-sm text-ash">Đang tải địa chỉ...</p>
+        </div>
+      ) : null}
 
       {phase === 'error' && !addresses ? (
-        <div className="mt-8" role="alert">
+        <div className="border border-ink bg-sun/30 p-6" role="alert">
           <p className="text-sm text-ink">{error ?? 'Chưa tải được địa chỉ.'}</p>
           <button
             type="button"
-            className={`mt-4 inline-flex min-h-11 items-center bg-neon px-4 text-sm font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
+            className={`mt-4 inline-flex min-h-10 items-center bg-neon px-5 text-xs font-semibold text-ink hover:bg-neon/80 ${focusRing}`}
             onClick={() => {
               setPhase('loading')
               setError(null)
@@ -301,27 +304,36 @@ function AddressBook() {
       ) : null}
 
       {phase === 'ready' && addresses && addresses.length === 0 ? (
-        <p className="mt-8 text-base text-ink">Bạn chưa có địa chỉ giao hàng.</p>
+        <div className="border border-dashed border-line bg-neutral-50/50 p-6 text-center">
+          <p className="text-sm font-medium text-ink">Bạn chưa có địa chỉ giao hàng nào.</p>
+          <p className="mt-1 text-xs text-ash">Hãy thêm địa chỉ đầu tiên ở biểu mẫu bên dưới.</p>
+        </div>
       ) : null}
 
       {addresses && addresses.length > 0 ? (
-        <ul className="mt-8 space-y-4">
+        <ul className="grid gap-4 sm:grid-cols-2">
           {addresses.map((address) => (
-            <li key={address.id} className="border border-line p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold text-ink">{address.recipientName}</h2>
-                {address.isDefault ? (
-                  <span className="inline-flex min-h-7 items-center bg-neon px-2 text-xs font-semibold text-ink">Mặc định</span>
-                ) : null}
+            <li
+              key={address.id}
+              className={`flex flex-col justify-between border bg-white p-5 ${
+                address.isDefault ? 'border-ink ring-1 ring-ink' : 'border-line'
+              }`}
+            >
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-ink">{address.recipientName}</h2>
+                  {address.isDefault ? (
+                    <span className="bg-neon px-2 py-0.5 text-[11px] font-semibold text-ink">Mặc định</span>
+                  ) : null}
+                </div>
+                <p className="mt-1.5 text-xs font-medium text-ash">{address.phoneNumber}</p>
+                <p className="mt-2 text-sm leading-6 text-ink">{formatAddress(address)}</p>
               </div>
-              <p className="mt-2 text-sm text-ash">{address.phoneNumber}</p>
-              <p className="mt-1 text-sm leading-6 text-ink">
-                {address.addressLine}, {address.ward}, {address.district}, {address.province}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
+
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
                 <button
                   type="button"
-                  className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink ${focusRing}`}
+                  className={`inline-flex min-h-9 items-center border border-ink px-3 text-xs font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
                   onClick={() => beginEdit(address)}
                 >
                   Sửa
@@ -329,7 +341,7 @@ function AddressBook() {
                 {address.isDefault ? null : (
                   <button
                     type="button"
-                    className={`inline-flex min-h-11 items-center px-4 text-sm font-semibold text-ink underline disabled:text-ash ${focusRing}`}
+                    className={`inline-flex min-h-9 items-center px-2.5 text-xs font-semibold text-ink underline disabled:text-ash ${focusRing}`}
                     disabled={pending != null}
                     onClick={() => void markDefault(address.id)}
                   >
@@ -337,18 +349,27 @@ function AddressBook() {
                   </button>
                 )}
                 {confirmId === address.id ? (
-                  <button
-                    type="button"
-                    className={`inline-flex min-h-11 items-center bg-ink px-4 text-sm font-semibold text-white disabled:opacity-60 ${focusRing}`}
-                    disabled={pending != null}
-                    onClick={() => void remove(address.id)}
-                  >
-                    {pending?.id === address.id && pending.action === 'delete' ? 'Đang xóa...' : 'Xác nhận xóa'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`inline-flex min-h-9 items-center bg-ink px-3 text-xs font-semibold text-white disabled:opacity-60 ${focusRing}`}
+                      disabled={pending != null}
+                      onClick={() => void remove(address.id)}
+                    >
+                      {pending?.id === address.id && pending.action === 'delete' ? 'Đang xóa...' : 'Xác nhận xóa'}
+                    </button>
+                    <button
+                      type="button"
+                      className={`inline-flex min-h-9 items-center px-2 text-xs font-semibold text-ash underline hover:text-ink ${focusRing}`}
+                      onClick={() => setConfirmId(null)}
+                    >
+                      Hủy
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
-                    className={`inline-flex min-h-11 items-center px-4 text-sm font-semibold text-ink underline ${focusRing}`}
+                    className={`inline-flex min-h-9 items-center px-2.5 text-xs font-semibold text-ash underline hover:text-ink ${focusRing}`}
                     onClick={() => setConfirmId(address.id)}
                   >
                     Xóa
@@ -361,28 +382,36 @@ function AddressBook() {
       ) : null}
 
       {error && addresses ? (
-        <p className="mt-6 border border-sun bg-sun/40 px-3 py-3 text-sm text-ink" role="alert">
+        <p className="mt-6 border border-ink bg-sun/40 px-3.5 py-2.5 text-xs font-medium text-ink" role="alert">
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="mt-6 border border-neon bg-neon/40 px-3 py-3 text-sm text-ink" role="status">
+        <p className="mt-6 border border-ink bg-neon/25 px-3.5 py-2.5 text-xs font-medium text-ink" role="status">
           {notice}
         </p>
       ) : null}
 
       {phase !== 'error' || addresses ? (
-        <form className="mt-10 space-y-4 border-t border-line pt-8" onSubmit={onSubmit} noValidate>
-          <h2 className="text-xl font-semibold text-ink">{editingId == null ? 'Thêm địa chỉ' : 'Sửa địa chỉ'}</h2>
-          <Field label="Người nhận" name="recipientName" value={form.recipientName} autoComplete="name" maxLength={100} onChange={(value) => setForm({ ...form, recipientName: value })} />
-          <Field label="Số điện thoại" name="phoneNumber" value={form.phoneNumber} autoComplete="tel" maxLength={20} onChange={(value) => setForm({ ...form, phoneNumber: value })} />
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Tỉnh hoặc thành phố" name="province" value={form.province} maxLength={100} onChange={(value) => setForm({ ...form, province: value })} />
-            <Field label="Quận hoặc huyện" name="district" value={form.district} maxLength={100} onChange={(value) => setForm({ ...form, district: value })} />
-            <Field label="Phường hoặc xã" name="ward" value={form.ward} maxLength={100} onChange={(value) => setForm({ ...form, ward: value })} />
+        <form className="mt-8 space-y-4 border border-ink bg-white p-5 md:p-6" onSubmit={onSubmit} noValidate>
+          <h2 className="border-b border-line pb-3 text-base font-semibold text-ink md:text-lg">
+            {editingId == null ? 'Thêm địa chỉ mới' : 'Cập nhật địa chỉ'}
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Người nhận" name="recipientName" value={form.recipientName} autoComplete="name" maxLength={100} onChange={(value) => setForm({ ...form, recipientName: value })} />
+            <Field label="Số điện thoại" name="phoneNumber" value={form.phoneNumber} autoComplete="tel" maxLength={20} onChange={(value) => setForm({ ...form, phoneNumber: value })} />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <AddressLocationSelects
+              province={form.province}
+              ward={form.ward}
+              disabled={submitting}
+              onChangeProvince={(province) => setForm((prev) => ({ ...prev, province, district: '-' }))}
+              onChangeWard={(ward) => setForm((prev) => ({ ...prev, ward }))}
+            />
           </div>
           <Field label="Địa chỉ cụ thể" name="addressLine" value={form.addressLine} autoComplete="street-address" maxLength={255} onChange={(value) => setForm({ ...form, addressLine: value })} />
-          <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
+          <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm text-ink">
             <input
               type="checkbox"
               className="size-4 accent-ink"
@@ -402,7 +431,7 @@ function AddressBook() {
             {editingId != null ? (
               <button
                 type="button"
-                className={`inline-flex min-h-11 items-center px-4 text-sm font-semibold text-ink underline ${focusRing}`}
+                className={`inline-flex min-h-11 items-center border border-ink px-4 text-sm font-semibold text-ink hover:bg-neutral-100 ${focusRing}`}
                 onClick={() => {
                   setEditingId(null)
                   setForm(emptyForm())
@@ -415,7 +444,7 @@ function AddressBook() {
           </div>
         </form>
       ) : null}
-    </section>
+    </AccountShell>
   )
 }
 

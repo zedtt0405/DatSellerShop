@@ -66,11 +66,26 @@ export function validateProfile(input: ProfileUpdateInput): string | null {
   return null
 }
 
+export function formatAddress(address: {
+  addressLine: string
+  ward: string
+  district?: string | null
+  province: string
+}): string {
+  return [
+    address.addressLine,
+    address.ward,
+    address.district && address.district.trim() !== '-' ? address.district : null,
+    address.province,
+  ]
+    .filter((part): part is string => Boolean(part && part.trim().length > 0))
+    .join(', ')
+}
+
 export function validateAddress(input: AddressInput): string | null {
   const fields: Array<[string, string, number]> = [
     ['Người nhận', input.recipientName, 100],
     ['Tỉnh hoặc thành phố', input.province, 100],
-    ['Quận hoặc huyện', input.district, 100],
     ['Phường hoặc xã', input.ward, 100],
     ['Địa chỉ cụ thể', input.addressLine, 255],
   ]
@@ -197,7 +212,7 @@ function addressBody(input: AddressInput) {
     recipientName: input.recipientName.trim(),
     phoneNumber: input.phoneNumber.trim(),
     province: input.province.trim(),
-    district: input.district.trim(),
+    district: input.district.trim() || '-',
     ward: input.ward.trim(),
     addressLine: input.addressLine.trim(),
     isDefault: input.isDefault,
