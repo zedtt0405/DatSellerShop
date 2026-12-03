@@ -15,6 +15,8 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     Optional<User> findByUsername(String username);
 
+    Optional<User> findByEmailIgnoreCase(String email);
+
     @EntityGraph(attributePaths = "roles")
     @Query("SELECT u FROM User u WHERE u.username = :username")
     Optional<User> findWithRolesByUsername(@Param("username") String username);
