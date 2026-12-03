@@ -2,6 +2,7 @@ package com.DatShop.controller.admin;
 
 import com.DatShop.dto.catalog.PageResponse;
 import com.DatShop.dto.review.AdminReviewResponse;
+import com.DatShop.dto.review.ReviewReplyRequest;
 import com.DatShop.dto.review.ReviewStatusUpdateRequest;
 import com.DatShop.exception.ApiError;
 import com.DatShop.model.ReviewStatus;
@@ -76,5 +77,13 @@ public class AdminReviewController {
             @PathVariable Long reviewId,
             @Valid @RequestBody ReviewStatusUpdateRequest request) {
         return reviewManagementService.updateStatus(reviewId, request);
+    }
+
+    @Operation(summary = "Reply to a customer review", description = "Roles: ADMIN, STAFF")
+    @PatchMapping("/{reviewId}/reply")
+    public AdminReviewResponse reply(
+            @PathVariable Long reviewId,
+            @Valid @RequestBody ReviewReplyRequest request) {
+        return reviewManagementService.reply(reviewId, request);
     }
 }

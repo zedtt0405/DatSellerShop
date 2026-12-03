@@ -7,6 +7,8 @@ public record AdminReviewResponse(
         Long id,
         Integer rating,
         String comment,
+        String adminReply,
+        LocalDateTime repliedAt,
         ReviewStatus status,
         ReviewProductSummary product,
         ReviewerSummary reviewer,

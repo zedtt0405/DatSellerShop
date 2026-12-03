@@ -19,6 +19,8 @@ public final class ReviewMapper {
                 review.getId(),
                 review.getRating(),
                 review.getComment(),
+                review.getAdminReply(),
+                review.getRepliedAt(),
                 reviewerName(review.getUser()),
                 review.getCreatedAt(),
                 review.getUpdatedAt());
@@ -30,6 +32,8 @@ public final class ReviewMapper {
                 productSummary(review.getProduct(), primaryImageUrl),
                 review.getRating(),
                 review.getComment(),
+                review.getAdminReply(),
+                review.getRepliedAt(),
                 review.getStatus(),
                 review.getCreatedAt(),
                 review.getUpdatedAt());
@@ -41,6 +45,8 @@ public final class ReviewMapper {
                 review.getId(),
                 review.getRating(),
                 review.getComment(),
+                review.getAdminReply(),
+                review.getRepliedAt(),
                 review.getStatus(),
                 productSummary(review.getProduct(), primaryImageUrl),
                 new ReviewerSummary(user.getId(), user.getUsername(), user.getFullName()),

@@ -17,6 +17,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDateTime;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -55,6 +56,13 @@ public class ProductReview extends AuditableEntity {
     @Size(max = 2000)
     @Column(length = 2000)
     private String comment;
+
+    @Size(max = 2000)
+    @Column(name = "admin_reply", length = 2000)
+    private String adminReply;
+
+    @Column(name = "replied_at")
+    private LocalDateTime repliedAt;
 
     @NotNull
     @Enumerated(EnumType.STRING)

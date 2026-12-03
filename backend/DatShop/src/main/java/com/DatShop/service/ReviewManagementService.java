@@ -2,6 +2,7 @@ package com.DatShop.service;
 
 import com.DatShop.dto.catalog.PageResponse;
 import com.DatShop.dto.review.AdminReviewResponse;
+import com.DatShop.dto.review.ReviewReplyRequest;
 import com.DatShop.dto.review.ReviewStatusUpdateRequest;
 import com.DatShop.exception.ResourceNotFoundException;
 import com.DatShop.mapper.ReviewMapper;
@@ -9,6 +10,7 @@ import com.DatShop.model.ProductReview;
 import com.DatShop.model.ReviewStatus;
 import com.DatShop.repository.ProductImageRepository;
 import com.DatShop.repository.ProductReviewRepository;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import org.springframework.data.domain.Page;
@@ -54,6 +56,15 @@ public class ReviewManagementService {
         ProductReview review = productReviewRepository.findDetailsById(reviewId)
                 .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
         review.setStatus(request.status());
+        return ReviewMapper.toAdmin(review, primaryImageUrl(review.getProduct().getId()));
+    }
+
+    @Transactional
+    public AdminReviewResponse reply(Long reviewId, ReviewReplyRequest request) {
+        ProductReview review = productReviewRepository.findDetailsById(reviewId)
+                .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
+        review.setAdminReply(request.reply().trim());
+        review.setRepliedAt(LocalDateTime.now());
         return ReviewMapper.toAdmin(review, primaryImageUrl(review.getProduct().getId()));
     }
 
