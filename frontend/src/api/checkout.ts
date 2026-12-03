@@ -12,7 +12,18 @@ export class CheckoutApiError extends Error {
   }
 }
 
-export type PaymentMethod = 'COD' | 'BANK_QR'
+export type PaymentMethod = 'COD' | 'BANK_QR' | 'VNPAY'
+
+export type VnPayReturnResult = {
+  success: boolean
+  orderNumber: string | null
+  paymentReference: string | null
+  status: string
+  responseCode: string
+  transactionNo: string | null
+  amount: number
+  message: string
+}
 
 export type VoucherPreview = {
   code: string
@@ -212,6 +223,19 @@ export async function createPayment(
     ok: new Set([200, 201]),
   })
   return readPayment(payload)
+}
+
+export async function verifyVnPayReturn(queryString: string, signal?: AbortSignal): Promise<VnPayReturnResult> {
+  const suffix = queryString.startsWith('?') ? queryString : `?${queryString}`
+  const response = await fetch(apiUrl(`/api/payments/vnpay-return${suffix}`), {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal,
+  })
+  if (!response.ok) {
+    throw new CheckoutApiError('Không xác thực được kết quả thanh toán VNPay.', response.status)
+  }
+  return (await response.json()) as VnPayReturnResult
 }
 
 export async function getOrder(token: string, orderNumber: string, signal?: AbortSignal): Promise<OrderDetail> {
@@ -541,7 +565,7 @@ function readPayment(payload: unknown): PaymentDetail {
   if (
     typeof payload.paymentReference !== 'string' ||
     typeof payload.orderNumber !== 'string' ||
-    (payload.method !== 'COD' && payload.method !== 'BANK_QR') ||
+    (payload.method !== 'COD' && payload.method !== 'BANK_QR' && payload.method !== 'VNPAY') ||
     typeof payload.status !== 'string' ||
     amount == null ||
     typeof payload.createdAt !== 'string' ||
