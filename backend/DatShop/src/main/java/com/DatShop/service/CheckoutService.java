@@ -26,7 +26,11 @@ import com.DatShop.repository.ProductVariantRepository;
 import com.DatShop.repository.VoucherRepository;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -232,10 +236,20 @@ public class CheckoutService {
         return id;
     }
 
+    private static final SecureRandom ORDER_CODE_RANDOM = new SecureRandom();
+    private static final char[] ORDER_CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
+    private static final DateTimeFormatter ORDER_DATE_FMT = DateTimeFormatter.ofPattern("yyMMdd");
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
     private String newOrderNumber() {
+        String datePart = LocalDate.now(clock.withZone(VN_ZONE)).format(ORDER_DATE_FMT);
         String candidate;
         do {
-            candidate = "ORD-" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+            StringBuilder suffix = new StringBuilder(4);
+            for (int i = 0; i < 4; i++) {
+                suffix.append(ORDER_CODE_CHARS[ORDER_CODE_RANDOM.nextInt(ORDER_CODE_CHARS.length)]);
+            }
+            candidate = "ORD-" + datePart + "-" + suffix;
         } while (orderRepository.existsByOrderNumber(candidate));
         return candidate;
     }
