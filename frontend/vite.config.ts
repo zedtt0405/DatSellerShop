@@ -18,6 +18,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/ai-api/, '/api'),
       },
+      '/address-kit': {
+        target: 'https://production.cas.so',
+        changeOrigin: true,
+        secure: true,
+      },
     },
   },
 })
