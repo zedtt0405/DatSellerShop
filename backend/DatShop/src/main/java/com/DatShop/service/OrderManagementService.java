@@ -9,6 +9,7 @@ import com.DatShop.exception.ResourceNotFoundException;
 import com.DatShop.mapper.OrderMapper;
 import com.DatShop.model.Order;
 import com.DatShop.model.OrderStatus;
+import com.DatShop.model.Payment;
 import com.DatShop.repository.OrderItemRepository;
 import com.DatShop.repository.OrderRepository;
 import com.DatShop.repository.PaymentRepository;
@@ -48,8 +49,12 @@ public class OrderManagementService {
                 OrderSpecifications.management(status, q),
                 ProductQuerySupport.pageable(page, size));
         Map<Long, Integer> itemCounts = itemCounts(result.getContent());
+        Map<Long, Payment> paymentsByOrder = paymentsByOrder(result.getContent());
         return ProductQuerySupport.pageResponse(result, result.getContent().stream()
-                .map(order -> OrderMapper.toSummary(order, itemCounts.getOrDefault(order.getId(), 0)))
+                .map(order -> OrderMapper.toSummary(
+                        order,
+                        itemCounts.getOrDefault(order.getId(), 0),
+                        paymentsByOrder.get(order.getId())))
                 .toList());
     }
 
@@ -82,6 +87,18 @@ public class OrderManagementService {
         }
         order.setStatus(target);
         return OrderMapper.toDetail(order, orderItemRepository.findByOrder_IdOrderByIdAsc(order.getId()));
+    }
+
+    private Map<Long, Payment> paymentsByOrder(List<Order> orders) {
+        Map<Long, Payment> map = new HashMap<>();
+        if (orders.isEmpty()) {
+            return map;
+        }
+        List<Long> orderIds = orders.stream().map(Order::getId).toList();
+        for (Payment payment : paymentRepository.findByOrder_IdIn(orderIds)) {
+            map.putIfAbsent(payment.getOrder().getId(), payment);
+        }
+        return map;
     }
 
     private Map<Long, Integer> itemCounts(List<Order> orders) {

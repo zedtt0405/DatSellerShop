@@ -7,6 +7,7 @@ import com.DatShop.dto.order.OrderSummaryResponse;
 import com.DatShop.dto.order.OrderVoucherSnapshot;
 import com.DatShop.model.Order;
 import com.DatShop.model.OrderItem;
+import com.DatShop.model.Payment;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
@@ -17,6 +18,10 @@ public final class OrderMapper {
     }
 
     public static OrderSummaryResponse toSummary(Order order, int itemCount) {
+        return toSummary(order, itemCount, null);
+    }
+
+    public static OrderSummaryResponse toSummary(Order order, int itemCount, Payment payment) {
         return new OrderSummaryResponse(
                 order.getOrderNumber(),
                 order.getStatus(),
@@ -25,7 +30,9 @@ public final class OrderMapper {
                 money(order.getShippingFee()),
                 money(order.getTotalAmount()),
                 itemCount,
-                order.getCreatedAt());
+                order.getCreatedAt(),
+                payment != null ? payment.getMethod() : null,
+                payment != null ? payment.getStatus() : null);
     }
 
     public static OrderDetailResponse toDetail(Order order, List<OrderItem> items) {

@@ -2,6 +2,8 @@ package com.DatShop.repository;
 
 import com.DatShop.model.Payment;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,6 +18,8 @@ import org.springframework.data.repository.query.Param;
 public interface PaymentRepository extends JpaRepository<Payment, Long>, JpaSpecificationExecutor<Payment> {
 
     Optional<Payment> findByOrder_Id(Long orderId);
+
+    List<Payment> findByOrder_IdIn(Collection<Long> orderIds);
 
     @EntityGraph(attributePaths = "order")
     Optional<Payment> findByPaymentReference(String paymentReference);
