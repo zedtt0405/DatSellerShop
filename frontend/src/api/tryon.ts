@@ -1,8 +1,8 @@
 export type TryOnCategory = 'upper' | 'lower' | 'dress'
 
-export type TryOnQuality = 'standard' | 'high' | 'gemini'
+export type TryOnQuality = 'standard' | 'high'
 
-export type TryOnEngine = 'auto' | 'gemini' | 'idm-vton' | 'ootd-hd' | 'ootd-dc' | 'nymbo'
+export type TryOnEngine = 'auto' | 'idm-vton' | 'ootd-hd' | 'ootd-dc' | 'nymbo'
 
 export type TryOnResponse = {
   success: true
@@ -15,8 +15,6 @@ export type TryOnHealthResponse = {
   status: string
   service: string
   hfTokenConfigured: boolean
-  geminiKeysCount?: number
-  geminiModels?: string[]
   engines: string[]
 }
 

@@ -299,7 +299,6 @@ function VirtualTryOnModal({
             >
               <option value="standard">Tiêu chuẩn (Nhanh ~15s)</option>
               <option value="high">Sắc nét cao (Chi tiết vải ~25s)</option>
-              <option value="gemini">Gemini Nano Banana (Siêu thực · Nhanh ~8s)</option>
             </select>
           </div>
 

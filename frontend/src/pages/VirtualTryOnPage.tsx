@@ -54,6 +54,11 @@ function VirtualTryOnPage() {
   const [resultMeta, setResultMeta] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const catalogSectionRef = useRef<HTMLDivElement | null>(null)
+
+  function scrollToCatalog() {
+    catalogSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   const selectCatalogProduct = useCallback(
     (product: ProductCardResponse, syncUrl = true) => {
@@ -293,9 +298,22 @@ function VirtualTryOnPage() {
                 className="h-full w-full object-contain"
               />
             ) : (
-              <p className="px-4 text-center text-xs leading-5 text-ash">
-                Chọn một sản phẩm trong danh sách cửa hàng bên dưới để thử đồ
-              </p>
+              <div className="flex flex-col items-center gap-3 px-4 text-center">
+                <p className="text-xs leading-5 text-ash">
+                  Chọn một sản phẩm trong danh sách cửa hàng bên dưới để thử đồ
+                </p>
+                <button
+                  type="button"
+                  onClick={scrollToCatalog}
+                  aria-label="Lướt xuống danh sách sản phẩm"
+                  className={`inline-flex h-10 w-10 items-center justify-center border border-ink bg-neon text-ink transition-transform hover:translate-y-0.5 hover:bg-neon/80 ${focusRing}`}
+                >
+                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                    <path d="M12 5v14" />
+                    <path d="m19 12-7 7-7-7" />
+                  </svg>
+                </button>
+              </div>
             )}
           </div>
           {selectedProduct ? (
@@ -385,7 +403,6 @@ function VirtualTryOnPage() {
           >
             <option value="standard">Tiêu chuẩn (Nhanh ~15s)</option>
             <option value="high">Sắc nét cao (Chi tiết vải ~25s)</option>
-            <option value="gemini">Gemini Nano Banana (Siêu thực · Nhanh ~8s)</option>
           </select>
         </div>
 
@@ -406,7 +423,7 @@ function VirtualTryOnPage() {
       ) : null}
 
       {/* Backend catalog picker */}
-      <div className="mt-12 border-t border-line pt-8">
+      <div ref={catalogSectionRef} className="mt-12 border-t border-line pt-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-ink">Chọn sản phẩm để thử đồ</h2>
