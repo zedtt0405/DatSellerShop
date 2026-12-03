@@ -171,6 +171,53 @@ export async function fetchCurrentUser(token: string, signal?: AbortSignal): Pro
   return user
 }
 
+export async function changePassword(
+  token: string,
+  currentPassword: string,
+  newPassword: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const payload = await requestJson('/api/auth/change-password', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ currentPassword, newPassword }),
+    signal,
+  })
+  if (isRecord(payload) && typeof payload.message === 'string') {
+    return payload.message
+  }
+  return 'Đổi mật khẩu thành công.'
+}
+
+export async function forgotPassword(email: string, signal?: AbortSignal): Promise<string> {
+  const payload = await requestJson('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim() }),
+    signal,
+  })
+  if (isRecord(payload) && typeof payload.message === 'string') {
+    return payload.message
+  }
+  return 'Mã xác thực đã được gửi tới email của bạn.'
+}
+
+export async function resetPassword(
+  email: string,
+  otp: string,
+  newPassword: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const payload = await requestJson('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ email: email.trim(), otp: otp.trim(), newPassword }),
+    signal,
+  })
+  if (isRecord(payload) && typeof payload.message === 'string') {
+    return payload.message
+  }
+  return 'Đặt lại mật khẩu thành công.'
+}
+
 type RequestOptions = {
   method: 'GET' | 'POST'
   body?: string

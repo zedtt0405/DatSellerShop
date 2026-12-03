@@ -101,6 +101,7 @@ function AuthProvider({ children }: { children: ReactNode }) {
     setUser(session.user)
     setSessionError(null)
     setInitializing(false)
+    return session.user
   }, [])
 
   const register = useCallback(async (input: RegisterInput) => {

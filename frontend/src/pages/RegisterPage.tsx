@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { authErrorMessage, validateRegister } from '../api/auth.ts'
 import { useAuth } from '../auth/auth-context.ts'
+import AuthShell from '../components/auth/AuthShell.tsx'
 import PasswordInput from '../components/PasswordInput.tsx'
 
 const fieldClass =
-  'mt-2 min-h-11 w-full border border-line bg-white px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
+  'mt-1.5 min-h-11 w-full border border-line bg-white px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
 
 function RegisterPage() {
@@ -44,55 +45,92 @@ function RegisterPage() {
 
   if (isInitializing) {
     return (
-      <section className="mx-auto max-w-md px-4 py-12 md:px-6 md:py-16">
-        <p className="text-sm text-ash">Đang kiểm tra phiên...</p>
+      <section className="mx-auto max-w-5xl px-4 py-12 md:px-6">
+        <div className="border border-line p-8 text-center">
+          <p className="text-sm text-ash">Đang kiểm tra phiên...</p>
+        </div>
       </section>
     )
   }
 
   if (user) {
     return (
-      <section className="mx-auto max-w-md px-4 py-12 md:px-6 md:py-16">
-        <h1 className="text-3xl font-semibold tracking-tight text-ink">Đăng ký</h1>
-        <p className="mt-4 text-sm leading-6 text-ash">Bạn đã đăng nhập với tên {user.fullName}.</p>
-        <Link to="/" className={`mt-6 inline-flex min-h-11 items-center text-sm font-semibold text-ink underline ${focusRing}`}>
-          Về trang chủ
-        </Link>
-      </section>
+      <AuthShell eyebrow="Tài khoản" title="Đăng ký" subtitle="Phiên đăng nhập của bạn hiện đang hoạt động.">
+        <p className="text-sm leading-6 text-ink">
+          Bạn đã đăng nhập với tên <span className="font-semibold">{user.fullName}</span>.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link to="/" className={`inline-flex min-h-11 items-center bg-neon px-5 text-sm font-semibold text-ink ${focusRing}`}>
+            Về trang chủ
+          </Link>
+        </div>
+      </AuthShell>
     )
   }
 
   return (
-    <section className="mx-auto max-w-md px-4 py-12 md:px-6 md:py-16">
-      <h1 className="text-3xl font-semibold tracking-tight text-ink md:text-4xl">Đăng ký</h1>
-      <p className="mt-3 text-sm leading-6 text-ash">Tạo tài khoản khách hàng. Số điện thoại có thể bỏ trống.</p>
-      <form className="mt-8 space-y-4" onSubmit={onSubmit} noValidate>
-        <label className="block text-sm text-ash">
-          Tên đăng nhập
-          <input
-            className={fieldClass}
-            name="username"
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            maxLength={50}
-            required
-          />
-        </label>
-        <label className="block text-sm text-ash">
-          Email
-          <input
-            className={fieldClass}
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            maxLength={100}
-            required
-          />
-        </label>
-        <label className="block text-sm text-ash">
+    <AuthShell
+      eyebrow="Thành viên mới"
+      title="Tạo tài khoản"
+      subtitle="Đăng ký tài khoản khách hàng để lưu sản phẩm yêu thích, đặt hàng nhanh và theo dõi vận chuyển."
+    >
+      <h2 className="text-xl font-semibold text-ink">Thông tin đăng ký</h2>
+      <form className="mt-5 space-y-4" onSubmit={onSubmit} noValidate>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-ink">
+            Tên đăng nhập
+            <input
+              className={fieldClass}
+              name="username"
+              autoComplete="username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              maxLength={50}
+              required
+            />
+          </label>
+          <label className="block text-xs font-semibold text-ink">
+            Họ và tên
+            <input
+              className={fieldClass}
+              name="fullName"
+              autoComplete="name"
+              value={fullName}
+              onChange={(event) => setFullName(event.target.value)}
+              maxLength={100}
+              required
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block text-xs font-semibold text-ink">
+            Email
+            <input
+              className={fieldClass}
+              name="email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              maxLength={100}
+              required
+            />
+          </label>
+          <label className="block text-xs font-semibold text-ink">
+            Số điện thoại (tùy chọn)
+            <input
+              className={fieldClass}
+              name="phoneNumber"
+              autoComplete="tel"
+              value={phoneNumber}
+              onChange={(event) => setPhoneNumber(event.target.value)}
+              maxLength={20}
+            />
+          </label>
+        </div>
+
+        <label className="block text-xs font-semibold text-ink">
           Mật khẩu
           <PasswordInput
             name="password"
@@ -103,49 +141,29 @@ function RegisterPage() {
             required
           />
         </label>
-        <label className="block text-sm text-ash">
-          Họ tên
-          <input
-            className={fieldClass}
-            name="fullName"
-            autoComplete="name"
-            value={fullName}
-            onChange={(event) => setFullName(event.target.value)}
-            maxLength={100}
-            required
-          />
-        </label>
-        <label className="block text-sm text-ash">
-          Số điện thoại
-          <input
-            className={fieldClass}
-            name="phoneNumber"
-            autoComplete="tel"
-            value={phoneNumber}
-            onChange={(event) => setPhoneNumber(event.target.value)}
-            maxLength={20}
-          />
-        </label>
+
         {error ? (
-          <p className="border border-sun bg-sun/40 px-3 py-3 text-sm text-ink" role="alert">
+          <p className="border border-ink bg-sun/40 px-3.5 py-2.5 text-xs font-medium text-ink" role="alert">
             {error}
           </p>
         ) : null}
+
         <button
           type="submit"
           className={`inline-flex min-h-11 w-full items-center justify-center bg-neon px-4 text-sm font-semibold text-ink hover:bg-neon/80 disabled:cursor-not-allowed disabled:opacity-60 ${focusRing}`}
           disabled={submitting}
         >
-          {submitting ? 'Đang đăng ký...' : 'Đăng ký'}
+          {submitting ? 'Đang đăng ký...' : 'Đăng ký tài khoản'}
         </button>
       </form>
-      <p className="mt-6 text-sm text-ash">
+
+      <p className="mt-6 border-t border-line pt-5 text-sm text-ash">
         Đã có tài khoản?{' '}
         <Link to="/login" className={`font-semibold text-ink underline ${focusRing}`}>
           Đăng nhập
         </Link>
       </p>
-    </section>
+    </AuthShell>
   )
 }
 

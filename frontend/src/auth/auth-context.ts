@@ -6,7 +6,7 @@ export type AuthContextValue = {
   isAuthenticated: boolean
   isInitializing: boolean
   sessionError: string | null
-  login: (username: string, password: string) => Promise<void>
+  login: (username: string, password: string) => Promise<SessionUser>
   register: (input: RegisterInput) => Promise<void>
   logout: () => void
   retrySession: () => Promise<void>
