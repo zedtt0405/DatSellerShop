@@ -9,6 +9,7 @@
     "dev": "node --watch server.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.7.0",
     "@gradio/client": "^2.8.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

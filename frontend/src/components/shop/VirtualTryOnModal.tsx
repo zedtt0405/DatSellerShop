@@ -299,6 +299,7 @@ function VirtualTryOnModal({
             >
               <option value="standard">Tiêu chuẩn (Nhanh ~15s)</option>
               <option value="high">Sắc nét cao (Chi tiết vải ~25s)</option>
+              <option value="gemini">Gemini Nano Banana (Siêu thực · Nhanh ~8s)</option>
             </select>
           </div>
 
@@ -306,7 +307,7 @@ function VirtualTryOnModal({
             type="button"
             disabled={isLoading || !selectedGarmentUrl}
             onClick={() => void handleGenerate()}
-            className={`inline-flex min-h-11 items-center bg-neon px-6 text-sm font-semibold text-ink hover:bg-neon/80 disabled:cursor-not-allowed disabled:bg-line disabled:text-ash ${focusRing}`}
+            className={`inline-flex min-h-11 w-full items-center justify-center bg-neon px-6 text-sm font-semibold text-ink hover:bg-neon/80 disabled:cursor-not-allowed disabled:bg-line disabled:text-ash sm:w-auto ${focusRing}`}
           >
             {isLoading ? `Đang xử lý (${elapsedSeconds}s)...` : 'Bắt đầu thử đồ AI'}
           </button>
