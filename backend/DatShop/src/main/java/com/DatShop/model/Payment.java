@@ -62,8 +62,8 @@ public class Payment extends AuditableEntity {
     @Column(nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 
-    @Size(max = 500)
-    @Column(name = "qr_content", length = 500)
+    @Size(max = 2000)
+    @Column(name = "qr_content", length = 2000)
     private String qrContent;
 
     @Size(max = 100)

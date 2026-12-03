@@ -40,14 +40,17 @@ public class PaymentService {
     private final CurrentUserService currentUserService;
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
+    private final VnPayService vnPayService;
 
     public PaymentService(
             CurrentUserService currentUserService,
             OrderRepository orderRepository,
-            PaymentRepository paymentRepository) {
+            PaymentRepository paymentRepository,
+            VnPayService vnPayService) {
         this.currentUserService = currentUserService;
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
+        this.vnPayService = vnPayService;
     }
 
     public PaymentResponse getMine(Authentication authentication, String orderNumber) {
@@ -78,6 +81,12 @@ public class PaymentService {
         payment.setAmount(money(order.getTotalAmount()));
         if (request.method() == PaymentMethod.BANK_QR) {
             payment.setQrContent(qrContent(order.getOrderNumber(), payment.getPaymentReference(), payment.getAmount()));
+        } else if (request.method() == PaymentMethod.VNPAY) {
+            payment.setQrContent(vnPayService.createPaymentUrl(
+                    order.getOrderNumber(),
+                    payment.getPaymentReference(),
+                    payment.getAmount(),
+                    "127.0.0.1"));
         }
         paymentRepository.save(payment);
         return new CreatedPayment(PaymentMapper.toResponse(payment), true);
@@ -90,7 +99,8 @@ public class PaymentService {
         if (payment.getMethod() == PaymentMethod.COD) {
             return true;
         }
-        return payment.getMethod() == PaymentMethod.BANK_QR && payment.getStatus() == PaymentStatus.PAID;
+        return (payment.getMethod() == PaymentMethod.BANK_QR || payment.getMethod() == PaymentMethod.VNPAY)
+                && payment.getStatus() == PaymentStatus.PAID;
     }
 
     private static void assertCreatable(Order order, PaymentMethod method) {
