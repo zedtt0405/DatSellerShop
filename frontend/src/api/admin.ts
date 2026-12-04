@@ -60,6 +60,7 @@ export type ProductUpsertPayload = {
   brandId: number
   status: ProductStatus
   featured: boolean
+  tryOnKeywords: string | null
 }
 
 export type ProductImagePayload = {

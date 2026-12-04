@@ -71,6 +71,7 @@ function AdminProductsPage() {
   const [pBrandId, setPBrandId] = useState<number>(0)
   const [pStatus, setPStatus] = useState<ProductStatus>('ACTIVE')
   const [pFeatured, setPFeatured] = useState(false)
+  const [pTryOnKeywords, setPTryOnKeywords] = useState('')
   const [savingProduct, setSavingProduct] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -170,6 +171,7 @@ function AdminProductsPage() {
     setPBrandId(brands[0]?.id ?? 0)
     setPStatus('ACTIVE')
     setPFeatured(false)
+    setPTryOnKeywords('')
     setFormError(null)
     setFormOpen(true)
   }
@@ -185,6 +187,7 @@ function AdminProductsPage() {
     setPBrandId(product.brand.id)
     setPStatus((product.status as ProductStatus) || 'ACTIVE')
     setPFeatured(Boolean(product.featured))
+    setPTryOnKeywords(product.tryOnKeywords ?? '')
     setFormError(null)
     setFormOpen(true)
   }
@@ -223,6 +226,7 @@ function AdminProductsPage() {
         brandId: pBrandId,
         status: pStatus,
         featured: pFeatured,
+        tryOnKeywords: pTryOnKeywords.trim() || null,
       }
       if (editingProduct) {
         await updateAdminProduct(token, editingProduct.id, payload)
@@ -663,6 +667,21 @@ function AdminProductsPage() {
                   onChange={(e) => setPDesc(e.target.value)}
                   className="mt-1 w-full border border-line p-3 text-sm text-ink"
                 />
+              </label>
+
+              <label className="block text-xs font-medium text-ash">
+                Từ khóa thử đồ AI (tùy chọn)
+                <input
+                  type="text"
+                  maxLength={255}
+                  value={pTryOnKeywords}
+                  onChange={(e) => setPTryOnKeywords(e.target.value)}
+                  placeholder="VD: colorful crochet mini dress, oversized black blazer..."
+                  className="mt-1 h-10 w-full border border-line px-3 text-sm text-ink"
+                />
+                <span className="mt-1 block text-[11px] text-ash">
+                  Để trống hệ thống sẽ tự suy luận từ tên sản phẩm. Nên nhập tiếng Anh ngắn gọn cho mẫu phức tạp.
+                </span>
               </label>
 
               <label className="inline-flex items-center gap-2 text-sm text-ink">

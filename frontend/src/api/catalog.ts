@@ -22,6 +22,7 @@ export type ProductCardResponse = {
   primaryImageUrl: string | null
   featured: boolean | null
   inStock: boolean | null
+  tryOnKeywords?: string | null
 }
 
 export type SizeSummary = {
@@ -47,6 +48,7 @@ export type ProductResponse = {
   brand: BrandSummary
   status: string
   featured: boolean | null
+  tryOnKeywords?: string | null
   createdAt: string
   updatedAt: string
 }
