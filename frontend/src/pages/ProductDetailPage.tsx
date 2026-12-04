@@ -777,6 +777,7 @@ function ProductDetailPage() {
         open={tryOnOpen}
         onClose={() => setTryOnOpen(false)}
         productName={product.name}
+        tryOnKeywords={product.tryOnKeywords}
         categoryName={product.category.name}
         productImages={images}
         initialImageUrl={mainUrl && !mainFailed ? mainUrl : null}

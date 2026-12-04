@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProductImageResponse } from '../../api/catalog.ts'
 import {
+  formatTryOnMeta,
   inferTryOnCategory,
   runVirtualTryOn,
   TryOnApiError,
@@ -9,11 +10,13 @@ import {
 } from '../../api/tryon.ts'
 import { isDisplayableImageUrl } from './productDisplay.ts'
 import PersonImageDropzone from './PersonImageDropzone.tsx'
+import TryOnHistoryStrip, { type TryOnHistoryItem } from './TryOnHistoryStrip.tsx'
 
 type VirtualTryOnModalProps = {
   open: boolean
   onClose: () => void
   productName: string
+  tryOnKeywords?: string | null
   categoryName?: string | null
   productImages: ProductImageResponse[]
   initialImageUrl: string | null
@@ -26,6 +29,7 @@ function VirtualTryOnModal({
   open,
   onClose,
   productName,
+  tryOnKeywords,
   categoryName,
   productImages,
   initialImageUrl,
@@ -40,8 +44,11 @@ function VirtualTryOnModal({
   const [quality, setQuality] = useState<TryOnQuality>('standard')
   const [isLoading, setIsLoading] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [cooldownSeconds, setCooldownSeconds] = useState(0)
   const [resultUrl, setResultUrl] = useState<string | null>(null)
   const [resultMeta, setResultMeta] = useState<string | null>(null)
+  const [history, setHistory] = useState<TryOnHistoryItem[]>([])
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -67,6 +74,16 @@ function VirtualTryOnModal({
     }, 1000)
     return () => window.clearInterval(timer)
   }, [isLoading])
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [cooldownSeconds])
 
   useEffect(() => {
     return () => {
@@ -120,6 +137,7 @@ function VirtualTryOnModal({
     setErrorMsg(null)
     setResultUrl(null)
     setResultMeta(null)
+    setActiveHistoryId(null)
 
     try {
       const response = await runVirtualTryOn({
@@ -128,14 +146,30 @@ function VirtualTryOnModal({
         category,
         quality,
         engine: 'auto',
-        garmentDescription: productName,
+        garmentDescription: tryOnKeywords?.trim() || productName,
         signal: controller.signal,
       })
+      const meta = formatTryOnMeta(response.elapsedSec, response.cached)
+      const entry: TryOnHistoryItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        imageDataUrl: response.imageDataUrl,
+        productName,
+        garmentUrl: selectedGarmentUrl,
+        category,
+        quality,
+        elapsedSec: response.elapsedSec,
+        cached: response.cached,
+      }
       setResultUrl(response.imageDataUrl)
-      setResultMeta(`Hoàn tất · ${response.elapsedSec}s`)
+      setResultMeta(meta)
+      setHistory((prev) => [entry, ...prev].slice(0, 12))
+      setActiveHistoryId(entry.id)
     } catch (caught) {
       if (caught instanceof Error && caught.name === 'AbortError') {
         return
+      }
+      if (caught instanceof TryOnApiError && caught.retryAfterSeconds && caught.retryAfterSeconds > 0) {
+        setCooldownSeconds(caught.retryAfterSeconds)
       }
       setErrorMsg(caught instanceof TryOnApiError ? caught.message : 'Đã xảy ra lỗi khi tạo ảnh thử đồ AI.')
     } finally {
@@ -304,19 +338,43 @@ function VirtualTryOnModal({
 
           <button
             type="button"
-            disabled={isLoading || !selectedGarmentUrl}
+            disabled={isLoading || cooldownSeconds > 0 || !selectedGarmentUrl}
             onClick={() => void handleGenerate()}
             className={`inline-flex min-h-11 w-full items-center justify-center bg-neon px-6 text-sm font-semibold text-ink hover:bg-neon/80 disabled:cursor-not-allowed disabled:bg-line disabled:text-ash sm:w-auto ${focusRing}`}
           >
-            {isLoading ? `Đang xử lý (${elapsedSeconds}s)...` : 'Bắt đầu thử đồ AI'}
+            {isLoading
+              ? `Đang xử lý (${elapsedSeconds}s)...`
+              : cooldownSeconds > 0
+                ? `Vui lòng đợi (${cooldownSeconds}s)...`
+                : 'Bắt đầu thử đồ AI'}
           </button>
         </div>
 
-        {errorMsg ? (
+        {cooldownSeconds > 0 ? (
+          <p className="mt-4 border border-ink bg-sun/40 px-4 py-3 text-sm font-medium text-ink" role="alert">
+            Hệ thống đang quá tải, vui lòng đợi <span className="font-bold">{cooldownSeconds}s</span> rồi thử lại.
+          </p>
+        ) : errorMsg ? (
           <p className="mt-4 border border-ink bg-sun/40 px-4 py-3 text-sm text-ink" role="alert">
             {errorMsg}
           </p>
         ) : null}
+
+        <TryOnHistoryStrip
+          items={history}
+          activeId={activeHistoryId}
+          disabled={isLoading}
+          onSelect={(item) => {
+            setResultUrl(item.imageDataUrl)
+            setResultMeta(formatTryOnMeta(item.elapsedSec, item.cached))
+            setActiveHistoryId(item.id)
+            setErrorMsg(null)
+          }}
+          onClear={() => {
+            setHistory([])
+            setActiveHistoryId(null)
+          }}
+        />
       </div>
     </div>
   )
