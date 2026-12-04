@@ -78,8 +78,25 @@ function AdminDashboardPage() {
     }
   }, [getAccessToken, fromDate, toDate, reloadKey])
 
-  const maxRevenue = Math.max(1, ...chart.map((p) => Number(p.revenue) || 0))
-  const visibleChart = chart.slice(-14)
+  const maxRevenue = Math.max(0, ...chart.map((p) => Number(p.revenue) || 0))
+  const isCustomOrRange = Boolean(fromDate.trim() || toDate.trim())
+  const visibleChart = isCustomOrRange ? chart : chart.slice(-14)
+  const activePreset =
+    !fromDate && !toDate
+      ? 'all'
+      : fromDate === isoDateDaysAgo(6) && toDate === todayIso()
+        ? '7d'
+        : fromDate === isoDateDaysAgo(29) && toDate === todayIso()
+          ? '30d'
+          : 'custom'
+
+  function presetButtonClass(active: boolean): string {
+    return [
+      'h-9 border px-3 text-xs transition-colors',
+      focusRing,
+      active ? 'border-ink bg-neon font-semibold text-ink' : 'border-line bg-white font-medium text-ink hover:border-ink',
+    ].join(' ')
+  }
 
   return (
     <div className="space-y-8">
@@ -120,7 +137,7 @@ function AdminDashboardPage() {
               setFromDate(isoDateDaysAgo(6))
               setToDate(todayIso())
             }}
-            className={`h-9 border border-line px-3 text-xs font-medium text-ink hover:border-ink ${focusRing}`}
+            className={presetButtonClass(activePreset === '7d')}
           >
             7 ngày
           </button>
@@ -130,7 +147,7 @@ function AdminDashboardPage() {
               setFromDate(isoDateDaysAgo(29))
               setToDate(todayIso())
             }}
-            className={`h-9 border border-line px-3 text-xs font-medium text-ink hover:border-ink ${focusRing}`}
+            className={presetButtonClass(activePreset === '30d')}
           >
             30 ngày
           </button>
@@ -140,7 +157,7 @@ function AdminDashboardPage() {
               setFromDate('')
               setToDate('')
             }}
-            className={`h-9 border border-ink bg-white px-3 text-xs font-semibold text-ink hover:bg-neon ${focusRing}`}
+            className={presetButtonClass(activePreset === 'all')}
           >
             Tất cả
           </button>
@@ -163,33 +180,41 @@ function AdminDashboardPage() {
       {loading && !summary ? (
         <p className="text-sm text-ash">Đang tải số liệu...</p>
       ) : summary ? (
-        <>
+        <div className={`space-y-8 transition-opacity ${loading ? 'opacity-60' : ''}`}>
           {/* 6 KPI Cards */}
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
             <KpiCard label="Doanh thu" value={formatVnd(summary.revenue)} highlight />
-            <KpiCard label="Tổng đơn hàng" value={String(summary.orderCount)} />
-            <KpiCard label="Chờ xác nhận" value={String(summary.pendingOrderCount)} />
-            <KpiCard label="Đã giao thành công" value={String(summary.deliveredOrderCount)} />
-            <KpiCard label="Khách hàng" value={String(summary.customerCount)} />
-            <KpiCard label="Sản phẩm" value={String(summary.productCount)} />
+            <KpiCard label="Tổng đơn hàng" value={String(summary.orderCount)} to="/admin/orders" />
+            <KpiCard label="Chờ xác nhận" value={String(summary.pendingOrderCount)} to="/admin/orders" />
+            <KpiCard label="Đã giao thành công" value={String(summary.deliveredOrderCount)} to="/admin/orders" />
+            <KpiCard label="Khách hàng" value={String(summary.customerCount)} to="/admin/customers" />
+            <KpiCard label="Sản phẩm" value={String(summary.productCount)} to="/admin/products" />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-5">
             {/* Revenue Chart */}
             <div className="border border-line p-5 lg:col-span-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-ink">Biểu đồ doanh thu theo ngày</h2>
-                <span className="text-xs text-ash">{visibleChart.length} ngày gần nhất</span>
+                <div className="flex items-center gap-3 text-xs text-ash">
+                  {loading ? <span>Đang cập nhật...</span> : null}
+                  {maxRevenue > 0 ? <span>Cao nhất: {formatVnd(maxRevenue)}</span> : null}
+                  <span>{isCustomOrRange ? `${visibleChart.length} ngày` : `${visibleChart.length} ngày gần nhất`}</span>
+                </div>
               </div>
 
               {visibleChart.length === 0 ? (
                 <p className="mt-6 text-sm text-ash">Chưa có dữ liệu doanh thu trong khoảng thời gian này.</p>
               ) : (
                 <div className="mt-6 overflow-x-auto pb-1">
-                  <div className="flex h-56 min-w-[460px] items-end gap-2 border-b border-line pb-2">
+                  <div
+                    className="flex h-56 items-end gap-2 border-b border-line pb-2"
+                    style={{ minWidth: `${Math.max(460, visibleChart.length * 36)}px` }}
+                  >
                     {visibleChart.map((point) => {
                       const rev = Number(point.revenue) || 0
-                      const heightPct = Math.max(4, Math.round((rev / maxRevenue) * 100))
+                      const scaleMax = Math.max(1, maxRevenue)
+                      const heightPct = Math.max(4, Math.round((rev / scaleMax) * 100))
                       const shortDate = point.date.slice(5)
                       return (
                         <div
@@ -242,19 +267,43 @@ function AdminDashboardPage() {
               )}
             </div>
           </div>
-        </>
+        </div>
       ) : null}
     </div>
   )
 }
 
-function KpiCard({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) {
-  return (
-    <div className={`border p-4 ${highlight ? 'border-ink bg-neon/25' : 'border-line bg-white'}`}>
+function KpiCard({
+  label,
+  value,
+  highlight = false,
+  to,
+}: {
+  label: string
+  value: string
+  highlight?: boolean
+  to?: string
+}) {
+  const cardClass = `block border p-4 transition-colors ${
+    highlight ? 'border-ink bg-neon/25' : 'border-line bg-white'
+  } ${to ? `hover:border-ink ${focusRing}` : ''}`
+
+  const content = (
+    <>
       <p className="text-xs font-medium text-ash">{label}</p>
       <p className="mt-2 truncate text-lg font-bold text-ink md:text-xl">{value}</p>
-    </div>
+    </>
   )
+
+  if (to) {
+    return (
+      <Link to={to} className={cardClass}>
+        {content}
+      </Link>
+    )
+  }
+
+  return <div className={cardClass}>{content}</div>
 }
 
 export default AdminDashboardPage

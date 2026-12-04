@@ -4,7 +4,6 @@ import com.DatShop.dto.admin.BestSellingProductResponse;
 import com.DatShop.dto.admin.DashboardSummaryResponse;
 import com.DatShop.dto.admin.RevenuePointResponse;
 import com.DatShop.exception.BusinessRuleException;
-import com.DatShop.model.RoleName;
 import com.DatShop.repository.BestSellerNameRow;
 import com.DatShop.repository.BestSellerTotalsRow;
 import com.DatShop.repository.DailyRevenueRow;
@@ -60,7 +59,7 @@ public class DashboardService {
         return new DashboardSummaryResponse(
                 money(kpi == null ? null : kpi.getRevenue()),
                 number(kpi == null ? null : kpi.getOrderCount()),
-                userRepository.countByRoleName(RoleName.CUSTOMER),
+                userRepository.count(CustomerSpecifications.customers(null, null)),
                 productRepository.count(),
                 number(kpi == null ? null : kpi.getPendingOrderCount()),
                 number(kpi == null ? null : kpi.getDeliveredOrderCount()));

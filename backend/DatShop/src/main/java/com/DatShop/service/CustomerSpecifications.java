@@ -22,6 +22,14 @@ final class CustomerSpecifications {
                     cb.equal(subRoot.get("id"), root.get("id")),
                     cb.equal(roles.get("name"), RoleName.CUSTOMER)));
             predicate = cb.and(predicate, cb.exists(subquery));
+
+            Subquery<Long> staffOrAdminSubquery = query.subquery(Long.class);
+            Root<User> staffRoot = staffOrAdminSubquery.from(User.class);
+            var staffRoles = staffRoot.join("roles");
+            staffOrAdminSubquery.select(staffRoot.get("id")).where(cb.and(
+                    cb.equal(staffRoot.get("id"), root.get("id")),
+                    staffRoles.get("name").in(RoleName.ADMIN, RoleName.STAFF)));
+            predicate = cb.and(predicate, cb.not(cb.exists(staffOrAdminSubquery)));
             if (status != null) {
                 predicate = cb.and(predicate, cb.equal(root.get("status"), status));
             }

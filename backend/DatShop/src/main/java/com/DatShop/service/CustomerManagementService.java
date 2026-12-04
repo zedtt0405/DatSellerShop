@@ -99,9 +99,7 @@ public class CustomerManagementService {
     public CustomerDetailResponse updateStatus(Long customerId, CustomerStatusUpdateRequest request) {
         User user = userRepository.findByIdForUpdate(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
-        if (!userRepository.existsByIdAndRoleName(user.getId(), RoleName.CUSTOMER)) {
-            throw new ResourceNotFoundException(NOT_FOUND);
-        }
+        ensureCustomerOnly(user.getId());
         user.setStatus(request.status());
         return getById(user.getId());
     }
@@ -109,10 +107,16 @@ public class CustomerManagementService {
     private User requireCustomer(Long customerId) {
         User user = userRepository.findById(customerId)
                 .orElseThrow(() -> new ResourceNotFoundException(NOT_FOUND));
-        if (!userRepository.existsByIdAndRoleName(user.getId(), RoleName.CUSTOMER)) {
+        ensureCustomerOnly(user.getId());
+        return user;
+    }
+
+    private void ensureCustomerOnly(Long userId) {
+        if (!userRepository.existsByIdAndRoleName(userId, RoleName.CUSTOMER)
+                || userRepository.existsByIdAndRoleName(userId, RoleName.ADMIN)
+                || userRepository.existsByIdAndRoleName(userId, RoleName.STAFF)) {
             throw new ResourceNotFoundException(NOT_FOUND);
         }
-        return user;
     }
 
     private Map<Long, OrderMetrics> metrics(Collection<Long> userIds) {
