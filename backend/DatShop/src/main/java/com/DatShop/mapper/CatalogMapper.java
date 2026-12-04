@@ -82,6 +82,7 @@ public final class CatalogMapper {
                 toBrandSummary(product.getBrand()),
                 product.getStatus(),
                 product.getFeatured(),
+                product.getTryOnKeywords(),
                 product.getCreatedAt(),
                 product.getUpdatedAt());
     }
@@ -98,7 +99,8 @@ public final class CatalogMapper {
                 toBrandSummary(product.getBrand()),
                 primaryImageUrl,
                 product.getFeatured(),
-                inStock);
+                inStock,
+                product.getTryOnKeywords());
     }
 
     public static ProductImageResponse toImageResponse(ProductImage image) {

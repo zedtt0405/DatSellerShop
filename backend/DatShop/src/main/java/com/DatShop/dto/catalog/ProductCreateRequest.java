@@ -17,5 +17,19 @@ public record ProductCreateRequest(
         @NotNull Long categoryId,
         @NotNull Long brandId,
         @NotNull ProductStatus status,
-        @NotNull Boolean featured) {
+        @NotNull Boolean featured,
+        @Size(max = 255) String tryOnKeywords) {
+
+    public ProductCreateRequest(
+            String name,
+            String slug,
+            String description,
+            BigDecimal price,
+            BigDecimal salePrice,
+            Long categoryId,
+            Long brandId,
+            ProductStatus status,
+            Boolean featured) {
+        this(name, slug, description, price, salePrice, categoryId, brandId, status, featured, null);
+    }
 }

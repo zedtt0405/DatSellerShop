@@ -13,5 +13,6 @@ public record ProductCardResponse(
         BrandSummary brand,
         String primaryImageUrl,
         Boolean featured,
-        Boolean inStock) {
+        Boolean inStock,
+        String tryOnKeywords) {
 }

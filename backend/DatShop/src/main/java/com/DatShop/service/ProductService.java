@@ -89,7 +89,8 @@ public class ProductService {
         assertSalePrice(normalized.price(), normalized.salePrice());
         assertActiveReferences(normalized.status(), category, brand);
         apply(product, normalized.name(), normalized.slug(), normalized.description(), normalized.price(),
-                normalized.salePrice(), category, brand, normalized.status(), normalized.featured());
+                normalized.salePrice(), category, brand, normalized.status(), normalized.featured(),
+                normalized.tryOnKeywords());
         return CatalogMapper.toProductResponse(product);
     }
 
@@ -286,7 +287,7 @@ public class ProductService {
 
     private static void apply(Product product, ProductCreateRequest request, Category category, Brand brand) {
         apply(product, request.name(), request.slug(), request.description(), request.price(), request.salePrice(),
-                category, brand, request.status(), request.featured());
+                category, brand, request.status(), request.featured(), request.tryOnKeywords());
     }
 
     private static void apply(
@@ -299,7 +300,8 @@ public class ProductService {
             Category category,
             Brand brand,
             ProductStatus status,
-            Boolean featured) {
+            Boolean featured,
+            String tryOnKeywords) {
         product.setName(name);
         product.setSlug(slug);
         product.setDescription(description);
@@ -309,6 +311,7 @@ public class ProductService {
         product.setBrand(brand);
         product.setStatus(status);
         product.setFeatured(featured);
+        product.setTryOnKeywords(tryOnKeywords);
     }
 
     private static ProductCreateRequest normalize(ProductCreateRequest request) {
@@ -324,7 +327,8 @@ public class ProductService {
                 request.categoryId(),
                 request.brandId(),
                 request.status(),
-                request.featured());
+                request.featured(),
+                Text.emptyToNull(request.tryOnKeywords()));
     }
 
     private static ProductUpdateRequest normalize(ProductUpdateRequest request) {
@@ -340,7 +344,8 @@ public class ProductService {
                 request.categoryId(),
                 request.brandId(),
                 request.status(),
-                request.featured());
+                request.featured(),
+                Text.emptyToNull(request.tryOnKeywords()));
     }
 
     private static ProductImageCreateRequest normalize(ProductImageCreateRequest request) {

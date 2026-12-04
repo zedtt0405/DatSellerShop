@@ -16,6 +16,7 @@ public record ProductResponse(
         BrandSummary brand,
         ProductStatus status,
         Boolean featured,
+        String tryOnKeywords,
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 }

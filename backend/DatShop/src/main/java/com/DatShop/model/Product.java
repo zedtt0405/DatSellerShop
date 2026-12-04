@@ -77,4 +77,8 @@ public class Product extends AuditableEntity {
     @NotNull
     @Column(nullable = false)
     private Boolean featured = false;
+
+    @Size(max = 255)
+    @Column(name = "try_on_keywords", length = 255)
+    private String tryOnKeywords;
 }
