@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express from "express";
 import multer from "multer";
 import cors from "cors";
@@ -8,7 +9,22 @@ dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.AI_SERVICE_PORT || process.env.PORT || 3456);
-const HF_TOKEN = process.env.HF_TOKEN?.trim() || undefined;
+const HF_TOKEN_POOL = Array.from(
+  new Set(
+    [
+      ...(process.env.HF_TOKENS || "").split(/[\s,;]+/),
+      process.env.HF_TOKEN || "",
+    ]
+      .map((item) => item.trim())
+      .filter(Boolean)
+  )
+);
+const TOKEN_COOLDOWN_MS = 10 * 60 * 1000;
+const tokenCooldownUntil = new Map();
+let tokenCursor = 0;
+const MAX_CACHE_ENTRIES = 40;
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const tryOnCache = new Map();
 const ALLOWED_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || "http://localhost:5173,http://localhost:4173")
   .split(",")
   .map((item) => item.trim())
@@ -32,8 +48,38 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
-function getClientOptions() {
-  return HF_TOKEN ? { hf_token: HF_TOKEN } : undefined;
+function getClientOptions(hfToken) {
+  return hfToken ? { token: hfToken } : undefined;
+}
+
+function getCandidateTokens() {
+  if (HF_TOKEN_POOL.length === 0) {
+    return [undefined];
+  }
+  const now = Date.now();
+  const rotated = [];
+  for (let i = 0; i < HF_TOKEN_POOL.length; i += 1) {
+    rotated.push(HF_TOKEN_POOL[(tokenCursor + i) % HF_TOKEN_POOL.length]);
+  }
+  tokenCursor = (tokenCursor + 1) % HF_TOKEN_POOL.length;
+
+  const ready = rotated.filter((token) => (tokenCooldownUntil.get(token) ?? 0) <= now);
+  if (ready.length > 0) {
+    return ready;
+  }
+  return [...rotated].sort(
+    (a, b) => (tokenCooldownUntil.get(a) ?? 0) - (tokenCooldownUntil.get(b) ?? 0)
+  );
+}
+
+function isQuotaError(message) {
+  return /ZeroGPU quota|exceeded|429|rate limit/i.test(message || "");
+}
+
+function markTokenCooldown(token) {
+  if (token) {
+    tokenCooldownUntil.set(token, Date.now() + TOKEN_COOLDOWN_MS);
+  }
 }
 
 function isSafeHttpUrl(raw) {
@@ -61,8 +107,8 @@ async function fetchRemoteImageAsBlob(url) {
   return new Blob([buffer], { type: contentType });
 }
 
-async function runIdmVton(spaceId, personBlob, garmentBlob, garmentDes, steps) {
-  const client = await Client.connect(spaceId, getClientOptions());
+async function runIdmVton(spaceId, personBlob, garmentBlob, garmentDes, steps, hfToken) {
+  const client = await Client.connect(spaceId, getClientOptions(hfToken));
   const res = await client.predict("/tryon", {
     dict: { background: personBlob, layers: [], composite: null },
     garm_img: garmentBlob,
@@ -76,8 +122,8 @@ async function runIdmVton(spaceId, personBlob, garmentBlob, garmentDes, steps) {
   return typeof out === "string" ? out : out?.url;
 }
 
-async function runOotdHd(personBlob, garmentBlob, steps) {
-  const client = await Client.connect("levihsu/OOTDiffusion", getClientOptions());
+async function runOotdHd(personBlob, garmentBlob, steps, hfToken) {
+  const client = await Client.connect("levihsu/OOTDiffusion", getClientOptions(hfToken));
   const res = await client.predict("/process_hd", {
     vton_img: personBlob,
     garm_img: garmentBlob,
@@ -90,8 +136,8 @@ async function runOotdHd(personBlob, garmentBlob, steps) {
   return typeof first === "string" ? first : first?.url;
 }
 
-async function runOotdDc(personBlob, garmentBlob, category, steps) {
-  const client = await Client.connect("levihsu/OOTDiffusion", getClientOptions());
+async function runOotdDc(personBlob, garmentBlob, category, steps, hfToken) {
+  const client = await Client.connect("levihsu/OOTDiffusion", getClientOptions(hfToken));
   const catMap = {
     upper: "Upper-body",
     lower: "Lower-body",
@@ -120,11 +166,145 @@ async function fetchImageAsDataUrl(url) {
   return `data:${contentType};base64,${buffer.toString("base64")}`;
 }
 
+function normalizeGarmentDescription(rawDesc, category) {
+  const trimmed = (rawDesc || "").trim();
+  if (trimmed.length >= 3 && /^[\x20-\x7E]+$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const text = trimmed.toLowerCase();
+  const adjectives = [];
+  if (/(đen|black)/.test(text)) adjectives.push("black");
+  else if (/(trắng|white)/.test(text)) adjectives.push("white");
+  else if (/(navy|xanh đậm|xanh than)/.test(text)) adjectives.push("navy blue");
+  else if (/(xanh lá|green|rêu)/.test(text)) adjectives.push("green");
+  else if (/(xanh|blue)/.test(text)) adjectives.push("blue");
+  else if (/(đỏ|red|đô)/.test(text)) adjectives.push("red");
+  else if (/(hồng|pink)/.test(text)) adjectives.push("pink");
+  else if (/(tím|purple)/.test(text)) adjectives.push("purple");
+  else if (/(vàng|yellow)/.test(text)) adjectives.push("yellow");
+  else if (/(nâu|brown)/.test(text)) adjectives.push("brown");
+  else if (/(xám|ghi|grey|gray)/.test(text)) adjectives.push("gray");
+  else if (/(be|beige|kem)/.test(text)) adjectives.push("beige");
+
+  if (/(rộng|oversize|oversized|form rộng)/.test(text)) adjectives.push("oversized");
+  if (/(ôm|body|slim)/.test(text)) adjectives.push("fitted");
+  if (/(dài tay|tay dài|long sleeve)/.test(text)) adjectives.push("long sleeve");
+  if (/(ngắn tay|tay ngắn|cộc tay|short sleeve)/.test(text)) adjectives.push("short sleeve");
+  if (/(sát nách|không tay|sleeveless)/.test(text)) adjectives.push("sleeveless");
+
+  if (/(ren|lace)/.test(text)) adjectives.push("lace");
+  if (/(móc|crochet)/.test(text)) adjectives.push("crochet");
+  if (/(len|dệt kim|knit)/.test(text)) adjectives.push("knit");
+  if (/(lụa|silk|satin)/.test(text)) adjectives.push("silk");
+  if (/(linen|đũi)/.test(text)) adjectives.push("linen");
+  if (/(da|leather)/.test(text)) adjectives.push("leather");
+  if (/(xếp ly|pleated)/.test(text)) adjectives.push("pleated");
+  if (/(hoa|floral)/.test(text)) adjectives.push("floral");
+  if (/(sọc|kẻ|striped|caro|plaid|zebra|họa tiết)/.test(text)) adjectives.push("patterned");
+
+  let noun = "";
+  if (/(jumpsuit|yếm liền)/.test(text)) {
+    noun = "jumpsuit";
+  } else if (/(maxi)/.test(text)) {
+    noun = "maxi dress";
+  } else if (/(đầm|váy liền|dress)/.test(text) || category === "dress") {
+    noun = "mini dress";
+  } else if (/(chân váy|skirt)/.test(text)) {
+    noun = "skirt";
+  } else if (/(jean|denim)/.test(text)) {
+    noun = "denim jeans";
+  } else if (/(short|đùi)/.test(text)) {
+    noun = "shorts";
+  } else if (/(quần|trouser|kaki|culottes|baggy|jogger)/.test(text) || category === "lower") {
+    noun = "trousers";
+  } else if (/(blazer)/.test(text)) {
+    noun = "blazer jacket";
+  } else if (/(hoodie)/.test(text)) {
+    noun = "hoodie";
+  } else if (/(cardigan)/.test(text)) {
+    noun = "cardigan";
+  } else if (/(khoác|jacket|bomber|vest)/.test(text)) {
+    noun = "jacket";
+  } else if (/(polo)/.test(text)) {
+    noun = "polo shirt";
+  } else if (/(sơ mi|shirt)/.test(text)) {
+    noun = "button-up shirt";
+  } else if (/(kiểu|blouse)/.test(text)) {
+    noun = "blouse";
+  } else if (/(croptop|crop top)/.test(text)) {
+    noun = "crop top";
+  } else if (/(hai dây|camisole)/.test(text)) {
+    noun = "camisole top";
+  } else if (/(len|sweater)/.test(text)) {
+    noun = "sweater";
+  } else if (/(thun|phông|tee|t-shirt)/.test(text)) {
+    noun = "t-shirt";
+  } else {
+    noun = "fashion top";
+  }
+
+  return [...adjectives, noun].join(" ").trim();
+}
+
+function hashBuffer(buffer) {
+  return createHash("sha256").update(buffer).digest("hex");
+}
+
+function parseRetryAfterSeconds(errors) {
+  const joined = (errors || []).join(" ");
+  const match = joined.match(/Try again in (\d+):(\d+):(\d+)/i);
+  if (match) {
+    const total = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    if (Number.isFinite(total) && total > 0) {
+      return Math.min(Math.max(total, 15), 120);
+    }
+  }
+  return 60;
+}
+
+function buildCacheKey({ personHash, garmentKey, engine, category, quality, garmentDes }) {
+  return createHash("sha256")
+    .update(JSON.stringify({ personHash, garmentKey, engine, category, quality, garmentDes }))
+    .digest("hex");
+}
+
+function getCachedResult(key) {
+  const entry = tryOnCache.get(key);
+  if (!entry) {
+    return null;
+  }
+  if (Date.now() - entry.createdAt > CACHE_TTL_MS) {
+    tryOnCache.delete(key);
+    return null;
+  }
+  tryOnCache.delete(key);
+  tryOnCache.set(key, entry);
+  return entry;
+}
+
+function setCachedResult(key, value) {
+  if (tryOnCache.has(key)) {
+    tryOnCache.delete(key);
+  } else if (tryOnCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = tryOnCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      tryOnCache.delete(oldestKey);
+    }
+  }
+  tryOnCache.set(key, { ...value, createdAt: Date.now() });
+}
+
 app.get("/api/health", (_req, res) => {
+  const now = Date.now();
+  const activeTokens = HF_TOKEN_POOL.filter((t) => (tokenCooldownUntil.get(t) ?? 0) <= now).length;
   res.json({
     status: "ok",
     service: "DatSellerShop AI Virtual Try-On",
-    hfTokenConfigured: Boolean(HF_TOKEN),
+    hfTokenConfigured: HF_TOKEN_POOL.length > 0,
+    hfTokenCount: HF_TOKEN_POOL.length,
+    hfActiveTokenCount: activeTokens,
+    cacheSize: tryOnCache.size,
     engines: ["auto", "idm-vton", "ootd-hd", "ootd-dc", "nymbo"],
   });
 });
@@ -156,6 +336,28 @@ app.post(
         });
       }
 
+      const engine = req.body.engine || "auto";
+      const category = req.body.category || "upper";
+      const quality = req.body.quality === "high" ? "high" : "standard";
+      const steps = quality === "high" ? 30 : 20;
+      const garmentDes = normalizeGarmentDescription(req.body.garmentDescription, category);
+
+      const personHash = hashBuffer(personFile.buffer);
+      const garmentKey = garmentFile ? `file:${hashBuffer(garmentFile.buffer)}` : `url:${garmentImageUrl}`;
+      const cacheKey = buildCacheKey({ personHash, garmentKey, engine, category, quality, garmentDes });
+      const cached = getCachedResult(cacheKey);
+      if (cached) {
+        const elapsedSec = Number(((Date.now() - startTime) / 1000).toFixed(2));
+        console.log(`[AI Try-On] CACHE HIT (${cached.engineUsed}) in ${elapsedSec}s`);
+        return res.json({
+          success: true,
+          cached: true,
+          engineUsed: cached.engineUsed,
+          elapsedSec,
+          imageDataUrl: cached.imageDataUrl,
+        });
+      }
+
       const personBlob = new Blob([personFile.buffer], {
         type: personFile.mimetype || "image/jpeg",
       });
@@ -164,85 +366,104 @@ app.post(
         ? new Blob([garmentFile.buffer], { type: garmentFile.mimetype || "image/jpeg" })
         : await fetchRemoteImageAsBlob(garmentImageUrl);
 
-      const engine = req.body.engine || "auto";
-      const category = req.body.category || "upper";
-      const quality = req.body.quality === "high" ? "high" : "standard";
-      const steps = quality === "high" ? 30 : 20;
-      const garmentDes = req.body.garmentDescription || "fashion garment";
-
       const pipelines = [];
       if (engine === "idm-vton") {
         pipelines.push({
           name: "yisol/IDM-VTON",
-          fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps),
+          fn: (hfToken) => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps, hfToken),
         });
       } else if (engine === "nymbo") {
         pipelines.push({
           name: "Nymbo/Virtual-Try-On",
-          fn: () => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps),
+          fn: (hfToken) => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps, hfToken),
         });
       } else if (engine === "ootd-hd") {
         pipelines.push({
           name: "levihsu/OOTDiffusion (HD)",
-          fn: () => runOotdHd(personBlob, garmentBlob, steps),
+          fn: (hfToken) => runOotdHd(personBlob, garmentBlob, steps, hfToken),
         });
       } else if (engine === "ootd-dc") {
         pipelines.push({
           name: "levihsu/OOTDiffusion (Full-body)",
-          fn: () => runOotdDc(personBlob, garmentBlob, category, steps),
+          fn: (hfToken) => runOotdDc(personBlob, garmentBlob, category, steps, hfToken),
         });
       } else {
-        if (category === "lower" || category === "dress") {
+        if (category === "lower") {
           pipelines.push({
             name: "levihsu/OOTDiffusion (Full-body)",
-            fn: () => runOotdDc(personBlob, garmentBlob, category, steps),
+            fn: (hfToken) => runOotdDc(personBlob, garmentBlob, category, steps, hfToken),
           });
+        } else if (category === "dress") {
           pipelines.push({
             name: "yisol/IDM-VTON",
-            fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps),
+            fn: (hfToken) => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps, hfToken),
+          });
+          pipelines.push({
+            name: "levihsu/OOTDiffusion (Full-body)",
+            fn: (hfToken) => runOotdDc(personBlob, garmentBlob, category, steps, hfToken),
+          });
+          pipelines.push({
+            name: "Nymbo/Virtual-Try-On",
+            fn: (hfToken) => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps, hfToken),
           });
         } else {
           pipelines.push({
             name: "yisol/IDM-VTON",
-            fn: () => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps),
+            fn: (hfToken) => runIdmVton("yisol/IDM-VTON", personBlob, garmentBlob, garmentDes, steps, hfToken),
           });
           pipelines.push({
             name: "levihsu/OOTDiffusion (HD)",
-            fn: () => runOotdHd(personBlob, garmentBlob, steps),
+            fn: (hfToken) => runOotdHd(personBlob, garmentBlob, steps, hfToken),
           });
           pipelines.push({
             name: "Nymbo/Virtual-Try-On",
-            fn: () => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps),
+            fn: (hfToken) => runIdmVton("Nymbo/Virtual-Try-On", personBlob, garmentBlob, garmentDes, steps, hfToken),
           });
         }
       }
 
       const errors = [];
+      const candidateTokens = getCandidateTokens();
       for (const p of pipelines) {
-        try {
-          console.log(`[AI Try-On] Running ${p.name} (category=${category})...`);
-          const imageUrl = await p.fn();
-          if (!imageUrl) {
-            throw new Error("Engine trả về URL ảnh rỗng.");
+        for (let idx = 0; idx < candidateTokens.length; idx += 1) {
+          const hfToken = candidateTokens[idx];
+          const tokenTag = hfToken ? `token#${HF_TOKEN_POOL.indexOf(hfToken) + 1}` : "anon";
+          try {
+            console.log(`[AI Try-On] Running ${p.name} (category=${category}, ${tokenTag})...`);
+            const imageUrl = await p.fn(hfToken);
+            if (!imageUrl) {
+              throw new Error("Engine trả về URL ảnh rỗng.");
+            }
+            const imageDataUrl = await fetchImageAsDataUrl(imageUrl);
+            setCachedResult(cacheKey, { engineUsed: p.name, imageDataUrl });
+            const elapsedSec = Number(((Date.now() - startTime) / 1000).toFixed(1));
+            console.log(`[AI Try-On] SUCCESS via ${p.name} (${tokenTag}) in ${elapsedSec}s`);
+            return res.json({
+              success: true,
+              cached: false,
+              engineUsed: p.name,
+              elapsedSec,
+              imageDataUrl,
+            });
+          } catch (err) {
+            const message = err?.message || String(err);
+            console.warn(`[AI Try-On] ${p.name} (${tokenTag}) failed:`, message);
+            errors.push(`${p.name} (${tokenTag}): ${message}`);
+            if (isQuotaError(message)) {
+              markTokenCooldown(hfToken);
+              continue;
+            }
+            break;
           }
-          const imageDataUrl = await fetchImageAsDataUrl(imageUrl);
-          const elapsedSec = Number(((Date.now() - startTime) / 1000).toFixed(1));
-          console.log(`[AI Try-On] SUCCESS via ${p.name} in ${elapsedSec}s`);
-          return res.json({
-            success: true,
-            engineUsed: p.name,
-            elapsedSec,
-            imageDataUrl,
-          });
-        } catch (err) {
-          console.warn(`[AI Try-On] ${p.name} failed:`, err.message);
-          errors.push(`${p.name}: ${err.message}`);
         }
       }
 
-      return res.status(502).json({
+      const retryAfterSeconds = parseRetryAfterSeconds(errors);
+      return res.status(503).json({
         success: false,
-        error: "Tất cả AI engine đều đang bận hoặc tạm hết quota miễn phí. Vui lòng thử lại sau ít phút hoặc thêm HF_TOKEN.",
+        code: "OVERLOADED",
+        retryAfterSeconds,
+        error: `Hệ thống thử đồ AI đang quá tải, vui lòng đợi ${retryAfterSeconds} giây rồi thử lại.`,
         details: errors,
       });
     } catch (err) {
