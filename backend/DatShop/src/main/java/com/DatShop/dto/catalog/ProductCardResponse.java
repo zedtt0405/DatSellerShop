@@ -1,5 +1,6 @@
 package com.DatShop.dto.catalog;
 
+import com.DatShop.model.ProductGender;
 import java.math.BigDecimal;
 
 public record ProductCardResponse(
@@ -14,5 +15,6 @@ public record ProductCardResponse(
         String primaryImageUrl,
         Boolean featured,
         Boolean inStock,
-        String tryOnKeywords) {
+        String tryOnKeywords,
+        ProductGender gender) {
 }

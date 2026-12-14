@@ -78,6 +78,11 @@ public class Product extends AuditableEntity {
     @Column(nullable = false)
     private Boolean featured = false;
 
+    @NotNull
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private ProductGender gender = ProductGender.UNISEX;
+
     @Size(max = 255)
     @Column(name = "try_on_keywords", length = 255)
     private String tryOnKeywords;

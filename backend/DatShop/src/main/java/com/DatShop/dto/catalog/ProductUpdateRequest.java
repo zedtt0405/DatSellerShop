@@ -1,5 +1,6 @@
 package com.DatShop.dto.catalog;
 
+import com.DatShop.model.ProductGender;
 import com.DatShop.model.ProductStatus;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -18,7 +19,8 @@ public record ProductUpdateRequest(
         @NotNull Long brandId,
         @NotNull ProductStatus status,
         @NotNull Boolean featured,
-        @Size(max = 255) String tryOnKeywords) {
+        @Size(max = 255) String tryOnKeywords,
+        ProductGender gender) {
 
     public ProductUpdateRequest(
             String name,
@@ -30,6 +32,20 @@ public record ProductUpdateRequest(
             Long brandId,
             ProductStatus status,
             Boolean featured) {
-        this(name, slug, description, price, salePrice, categoryId, brandId, status, featured, null);
+        this(name, slug, description, price, salePrice, categoryId, brandId, status, featured, null, null);
+    }
+
+    public ProductUpdateRequest(
+            String name,
+            String slug,
+            String description,
+            BigDecimal price,
+            BigDecimal salePrice,
+            Long categoryId,
+            Long brandId,
+            ProductStatus status,
+            Boolean featured,
+            String tryOnKeywords) {
+        this(name, slug, description, price, salePrice, categoryId, brandId, status, featured, tryOnKeywords, null);
     }
 }
