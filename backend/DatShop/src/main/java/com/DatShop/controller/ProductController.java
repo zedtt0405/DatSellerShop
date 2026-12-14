@@ -5,6 +5,7 @@ import com.DatShop.dto.catalog.ProductCardResponse;
 import com.DatShop.dto.catalog.ProductDetailResponse;
 import com.DatShop.dto.catalog.ProductSearchCriteria;
 import com.DatShop.exception.ApiError;
+import com.DatShop.model.ProductGender;
 import com.DatShop.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -59,6 +60,8 @@ public class ProductController {
             @RequestParam(required = false) BigDecimal minPrice,
             @Parameter(description = "Maximum customer payable price (salePrice if present, otherwise price)")
             @RequestParam(required = false) BigDecimal maxPrice,
+            @Parameter(description = "Target audience / gender: MEN, WOMEN, KIDS, UNISEX")
+            @RequestParam(required = false) ProductGender gender,
             @Parameter(description = "Zero-based page index")
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Page size, maximum 100")
@@ -77,7 +80,8 @@ public class ProductController {
                 maxPrice,
                 page,
                 size,
-                sort));
+                sort,
+                gender));
     }
 
     @Operation(summary = "Get a publicly visible product by slug")

@@ -48,7 +48,8 @@ final class ProductQuerySupport {
                 criteria.maxPrice(),
                 page,
                 size,
-                Text.emptyToNull(criteria.sort()));
+                Text.emptyToNull(criteria.sort()),
+                criteria.gender());
     }
 
     static Pageable pageable(ProductSearchCriteria criteria) {

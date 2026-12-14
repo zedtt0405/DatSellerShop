@@ -83,6 +83,7 @@ public final class CatalogMapper {
                 product.getStatus(),
                 product.getFeatured(),
                 product.getTryOnKeywords(),
+                product.getGender(),
                 product.getCreatedAt(),
                 product.getUpdatedAt());
     }
@@ -100,7 +101,8 @@ public final class CatalogMapper {
                 primaryImageUrl,
                 product.getFeatured(),
                 inStock,
-                product.getTryOnKeywords());
+                product.getTryOnKeywords(),
+                product.getGender());
     }
 
     public static ProductImageResponse toImageResponse(ProductImage image) {

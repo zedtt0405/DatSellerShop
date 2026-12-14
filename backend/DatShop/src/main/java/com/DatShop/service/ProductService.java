@@ -17,6 +17,7 @@ import com.DatShop.model.Brand;
 import com.DatShop.model.CatalogStatus;
 import com.DatShop.model.Category;
 import com.DatShop.model.Product;
+import com.DatShop.model.ProductGender;
 import com.DatShop.model.ProductImage;
 import com.DatShop.model.ProductStatus;
 import com.DatShop.model.ProductVariant;
@@ -90,7 +91,7 @@ public class ProductService {
         assertActiveReferences(normalized.status(), category, brand);
         apply(product, normalized.name(), normalized.slug(), normalized.description(), normalized.price(),
                 normalized.salePrice(), category, brand, normalized.status(), normalized.featured(),
-                normalized.tryOnKeywords());
+                normalized.tryOnKeywords(), normalized.gender());
         return CatalogMapper.toProductResponse(product);
     }
 
@@ -287,7 +288,7 @@ public class ProductService {
 
     private static void apply(Product product, ProductCreateRequest request, Category category, Brand brand) {
         apply(product, request.name(), request.slug(), request.description(), request.price(), request.salePrice(),
-                category, brand, request.status(), request.featured(), request.tryOnKeywords());
+                category, brand, request.status(), request.featured(), request.tryOnKeywords(), request.gender());
     }
 
     private static void apply(
@@ -301,7 +302,8 @@ public class ProductService {
             Brand brand,
             ProductStatus status,
             Boolean featured,
-            String tryOnKeywords) {
+            String tryOnKeywords,
+            ProductGender gender) {
         product.setName(name);
         product.setSlug(slug);
         product.setDescription(description);
@@ -312,6 +314,7 @@ public class ProductService {
         product.setStatus(status);
         product.setFeatured(featured);
         product.setTryOnKeywords(tryOnKeywords);
+        product.setGender(gender != null ? gender : ProductGender.UNISEX);
     }
 
     private static ProductCreateRequest normalize(ProductCreateRequest request) {
@@ -328,7 +331,8 @@ public class ProductService {
                 request.brandId(),
                 request.status(),
                 request.featured(),
-                Text.emptyToNull(request.tryOnKeywords()));
+                Text.emptyToNull(request.tryOnKeywords()),
+                request.gender() != null ? request.gender() : ProductGender.UNISEX);
     }
 
     private static ProductUpdateRequest normalize(ProductUpdateRequest request) {
@@ -345,7 +349,8 @@ public class ProductService {
                 request.brandId(),
                 request.status(),
                 request.featured(),
-                Text.emptyToNull(request.tryOnKeywords()));
+                Text.emptyToNull(request.tryOnKeywords()),
+                request.gender() != null ? request.gender() : ProductGender.UNISEX);
     }
 
     private static ProductImageCreateRequest normalize(ProductImageCreateRequest request) {

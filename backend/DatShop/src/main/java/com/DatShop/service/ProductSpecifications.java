@@ -60,6 +60,9 @@ final class ProductSpecifications {
             if (hasText(criteria.brand())) {
                 predicates.add(cb.equal(root.get("brand").get("slug"), criteria.brand()));
             }
+            if (criteria.gender() != null) {
+                predicates.add(cb.equal(root.get("gender"), criteria.gender()));
+            }
             if (hasText(criteria.sizeName())) {
                 predicates.add(existsActiveVariant(root, query, cb, sizePredicate(cb, criteria.sizeName())));
             }
