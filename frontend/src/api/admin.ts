@@ -5,6 +5,7 @@ import {
   type ColorResponse,
   type PageResponse,
   type ProductDetailResponse,
+  type ProductGender,
   type ProductImageResponse,
   type ProductResponse,
   type ProductVariantResponse,
@@ -61,6 +62,7 @@ export type ProductUpsertPayload = {
   status: ProductStatus
   featured: boolean
   tryOnKeywords: string | null
+  gender: ProductGender
 }
 
 export type ProductImagePayload = {

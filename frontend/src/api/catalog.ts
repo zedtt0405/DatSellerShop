@@ -1,3 +1,19 @@
+export type ProductGender = 'MEN' | 'WOMEN' | 'KIDS' | 'UNISEX'
+
+export const PRODUCT_GENDER_OPTIONS: { value: ProductGender; label: string }[] = [
+  { value: 'MEN', label: 'Nam' },
+  { value: 'WOMEN', label: 'Nữ' },
+  { value: 'KIDS', label: 'Trẻ em' },
+  { value: 'UNISEX', label: 'Unisex' },
+]
+
+export const PRODUCT_GENDER_LABELS: Record<ProductGender, string> = {
+  MEN: 'Nam',
+  WOMEN: 'Nữ',
+  KIDS: 'Trẻ em',
+  UNISEX: 'Unisex',
+}
+
 export type CategorySummary = {
   id: number
   name: string
@@ -23,6 +39,7 @@ export type ProductCardResponse = {
   featured: boolean | null
   inStock: boolean | null
   tryOnKeywords?: string | null
+  gender?: ProductGender | null
 }
 
 export type SizeSummary = {
@@ -49,6 +66,7 @@ export type ProductResponse = {
   status: string
   featured: boolean | null
   tryOnKeywords?: string | null
+  gender?: ProductGender | null
   createdAt: string
   updatedAt: string
 }
@@ -143,6 +161,7 @@ export type ProductListQuery = {
   q?: string
   category?: string
   brand?: string
+  gender?: ProductGender
   sizeName?: string
   color?: string
   inStock?: boolean
@@ -250,6 +269,9 @@ export async function listProducts(
   }
   if (query.brand) {
     params.set('brand', query.brand)
+  }
+  if (query.gender) {
+    params.set('gender', query.gender)
   }
   if (query.sizeName) {
     params.set('sizeName', query.sizeName)
