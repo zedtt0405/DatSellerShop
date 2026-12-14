@@ -19,15 +19,17 @@ import {
   uploadAdminImage,
   type ProductStatus,
 } from '../../api/admin.ts'
-import type {
-  BrandResponse,
-  CategoryResponse,
-  ColorResponse,
-  ProductDetailResponse,
-  ProductImageResponse,
-  ProductResponse,
-  ProductVariantResponse,
-  SizeResponse,
+import {
+  PRODUCT_GENDER_OPTIONS,
+  type BrandResponse,
+  type CategoryResponse,
+  type ColorResponse,
+  type ProductDetailResponse,
+  type ProductGender,
+  type ProductImageResponse,
+  type ProductResponse,
+  type ProductVariantResponse,
+  type SizeResponse,
 } from '../../api/catalog.ts'
 import { useAuth } from '../../auth/auth-context.ts'
 import { formatVnd } from '../../components/shop/productDisplay.ts'
@@ -71,6 +73,7 @@ function AdminProductsPage() {
   const [pBrandId, setPBrandId] = useState<number>(0)
   const [pStatus, setPStatus] = useState<ProductStatus>('ACTIVE')
   const [pFeatured, setPFeatured] = useState(false)
+  const [pGender, setPGender] = useState<ProductGender>('UNISEX')
   const [pTryOnKeywords, setPTryOnKeywords] = useState('')
   const [savingProduct, setSavingProduct] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
@@ -171,6 +174,7 @@ function AdminProductsPage() {
     setPBrandId(brands[0]?.id ?? 0)
     setPStatus('ACTIVE')
     setPFeatured(false)
+    setPGender('UNISEX')
     setPTryOnKeywords('')
     setFormError(null)
     setFormOpen(true)
@@ -187,6 +191,7 @@ function AdminProductsPage() {
     setPBrandId(product.brand.id)
     setPStatus((product.status as ProductStatus) || 'ACTIVE')
     setPFeatured(Boolean(product.featured))
+    setPGender(product.gender ?? 'UNISEX')
     setPTryOnKeywords(product.tryOnKeywords ?? '')
     setFormError(null)
     setFormOpen(true)
@@ -227,6 +232,7 @@ function AdminProductsPage() {
         status: pStatus,
         featured: pFeatured,
         tryOnKeywords: pTryOnKeywords.trim() || null,
+        gender: pGender,
       }
       if (editingProduct) {
         await updateAdminProduct(token, editingProduct.id, payload)
@@ -615,6 +621,20 @@ function AdminProductsPage() {
                     {brands.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-medium text-ash">
+                  Đối tượng
+                  <select
+                    value={pGender}
+                    onChange={(e) => setPGender(e.target.value as ProductGender)}
+                    className="mt-1 h-10 w-full border border-line bg-white px-3 text-sm text-ink"
+                  >
+                    {PRODUCT_GENDER_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
                       </option>
                     ))}
                   </select>

@@ -8,11 +8,13 @@ import {
   listColors,
   listProducts,
   listSizes,
+  PRODUCT_GENDER_OPTIONS,
   type BrandResponse,
   type CategoryResponse,
   type ColorResponse,
   type PageResponse,
   type ProductCardResponse,
+  type ProductGender,
   type ProductSort,
   type SizeResponse,
 } from '../api/catalog.ts'
@@ -36,6 +38,7 @@ const SORT_OPTIONS: { value: ProductSort; label: string }[] = [
 
 type Filters = {
   q: string
+  gender: ProductGender | ''
   category: string
   brand: string
   color: string
@@ -52,6 +55,7 @@ type ProductResult =
 
 const INITIAL_FILTERS: Filters = {
   q: '',
+  gender: '',
   category: '',
   brand: '',
   color: '',
@@ -67,6 +71,7 @@ const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 function filterKey(filters: Filters, reloadKey: number): string {
   return [
     filters.q,
+    filters.gender,
     filters.category,
     filters.brand,
     filters.color,
@@ -82,6 +87,7 @@ function filterKey(filters: Filters, reloadKey: number): string {
 function sameFilters(left: Filters, right: Filters): boolean {
   return (
     left.q === right.q &&
+    left.gender === right.gender &&
     left.category === right.category &&
     left.brand === right.brand &&
     left.color === right.color &&
@@ -239,6 +245,7 @@ function ShopPage() {
     listProducts(
       {
         q: filters.q,
+        gender: filters.gender || undefined,
         category: filters.category,
         brand: filters.brand,
         color: filters.color || undefined,
@@ -326,6 +333,7 @@ function ShopPage() {
 
   const activeFilterCount =
     (filters.q ? 1 : 0) +
+    (filters.gender ? 1 : 0) +
     (filters.category ? 1 : 0) +
     (filters.brand ? 1 : 0) +
     (filters.color ? 1 : 0) +
@@ -430,6 +438,44 @@ function ShopPage() {
               </button>
             </div>
           ) : null}
+
+          {/* Gender / Audience */}
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-ash">Đối tượng</h3>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => applyFilters({ ...filters, gender: '', page: 0 })}
+                className={`border px-2.5 py-1.5 text-xs transition-colors ${
+                  filters.gender === ''
+                    ? 'border-ink bg-neon font-semibold text-ink'
+                    : 'border-line bg-white text-ink hover:border-ink'
+                } ${focusRing}`}
+              >
+                Tất cả
+              </button>
+              {PRODUCT_GENDER_OPTIONS.map((opt) => {
+                const selected = filters.gender === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() =>
+                      applyFilters({ ...filters, gender: selected ? '' : opt.value, page: 0 })
+                    }
+                    className={`border px-2.5 py-1.5 text-xs transition-colors ${
+                      selected
+                        ? 'border-ink bg-neon font-semibold text-ink'
+                        : 'border-line bg-white text-ink hover:border-ink'
+                    } ${focusRing}`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
           {/* Categories */}
           <div>
