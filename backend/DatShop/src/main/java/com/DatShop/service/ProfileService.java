@@ -58,5 +58,7 @@ public class ProfileService {
             throw new BusinessRuleException("New password must be different from the current password");
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        // Completes an ADMIN-assigned temporary password; the current session keeps working.
+        user.setMustChangePassword(false);
     }
 }

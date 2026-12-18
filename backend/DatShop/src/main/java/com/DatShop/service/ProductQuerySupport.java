@@ -53,7 +53,9 @@ final class ProductQuerySupport {
     }
 
     static Pageable pageable(ProductSearchCriteria criteria) {
-        return PageRequest.of(criteria.page(), criteria.size(), sort(criteria.sort()));
+        // Unique id tiebreaker keeps public pagination deterministic across pages.
+        return PageRequest.of(criteria.page(), criteria.size(),
+                sort(criteria.sort()).and(Sort.by(Sort.Direction.DESC, "id")));
     }
 
     static Pageable pageable(int page, int size) {

@@ -9,6 +9,7 @@ public record CurrentUserResponse(
         String fullName,
         String phoneNumber,
         String status,
-        List<String> roles
+        List<String> roles,
+        boolean mustChangePassword
 ) {
 }

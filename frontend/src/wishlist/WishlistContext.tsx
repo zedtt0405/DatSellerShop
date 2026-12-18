@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { requiresPasswordChange } from '../api/auth.ts'
 import { hasCustomerRole } from '../api/cart.ts'
 import {
   WishlistApiError,
@@ -18,7 +19,8 @@ function withoutProduct(current: WishlistResponse, productId: number): WishlistR
 
 function WishlistProvider({ children }: { children: ReactNode }) {
   const { user, isInitializing, getAccessToken, expireSession } = useAuth()
-  const customerId = !isInitializing && user && hasCustomerRole(user.roles) ? user.id : null
+  const customerId =
+    !isInitializing && user && !requiresPasswordChange(user) && hasCustomerRole(user.roles) ? user.id : null
   const [sessionOwner, setSessionOwner] = useState<number | null>(customerId)
   const [wishlist, setWishlist] = useState<WishlistResponse | null>(null)
   const [phase, setPhase] = useState<WishlistPhase>(customerId == null ? 'idle' : 'loading')

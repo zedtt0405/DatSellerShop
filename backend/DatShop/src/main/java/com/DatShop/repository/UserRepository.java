@@ -21,6 +21,24 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
     @Query("SELECT u FROM User u WHERE u.username = :username")
     Optional<User> findWithRolesByUsername(@Param("username") String username);
 
+    @EntityGraph(attributePaths = "roles")
+    @Query("SELECT u FROM User u WHERE LOWER(u.email) = LOWER(:email)")
+    Optional<User> findWithRolesByEmail(@Param("email") String email);
+
+    @EntityGraph(attributePaths = "roles")
+    @Query("SELECT u FROM User u WHERE u.id = :id")
+    Optional<User> findWithRolesById(@Param("id") Long id);
+
+    @Query("""
+            SELECT COUNT(DISTINCT u.id)
+            FROM User u
+            JOIN u.roles r
+            WHERE r.name = :role AND u.status = com.DatShop.model.UserStatus.ACTIVE
+            """)
+    long countActiveByRoleName(@Param("role") RoleName role);
+
+    boolean existsByEmailAndIdNot(String email, Long id);
+
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);

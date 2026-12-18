@@ -23,7 +23,13 @@ WHERE TABLE_SCHEMA = DATABASE()
         'vouchers',
         'orders', 'order_items',
         'payments',
-        'product_reviews'
+        'product_reviews',
+        'password_reset_tokens', 'account_audit_logs',
+        'support_conversations', 'support_messages',
+        'trend_topics', 'trend_import_batches', 'trend_hashtag_metrics',
+        'trend_sync_runs', 'trend_notifications', 'trend_notification_reads',
+        'trend_product_mappings', 'trend_weekly_reports',
+        'homepage_showcase_items'
   );
 
 SELECT name, COUNT(*) AS role_count

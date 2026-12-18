@@ -263,11 +263,13 @@ export type VoucherUpsertPayload = {
 
 export class AdminApiError extends Error {
   readonly status: number
+  readonly serverMessage: string | null
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, serverMessage: string | null = null) {
     super(message)
     this.name = 'AdminApiError'
     this.status = status
+    this.serverMessage = serverMessage
   }
 }
 
@@ -280,6 +282,39 @@ export function hasAdminOrStaffRole(roles: readonly string[] | undefined): boole
 
 export function hasAdminOnlyRole(roles: readonly string[] | undefined): boolean {
   return Boolean(roles?.includes('ADMIN'))
+}
+
+/** Alias used by ported feature modules. */
+export function isAdmin(roles: readonly string[] | undefined): boolean {
+  return hasAdminOnlyRole(roles)
+}
+
+export function adminCatalogError(error: unknown, fallback: string): string {
+  if (!(error instanceof AdminApiError)) {
+    return fallback
+  }
+  if (error.status === 0) {
+    return 'Không kết nối được máy chủ.'
+  }
+  if (error.status === 401) {
+    return 'Phiên đăng nhập đã hết hiệu lực.'
+  }
+  if (error.status === 403) {
+    return 'Tài khoản không có quyền thực hiện thao tác này.'
+  }
+  if (error.serverMessage) {
+    return error.serverMessage
+  }
+  if (error.status === 404) {
+    return 'Không tìm thấy dữ liệu.'
+  }
+  if (error.status === 400 || error.status === 409) {
+    return error.message || 'Dữ liệu không hợp lệ.'
+  }
+  if (error.status >= 500) {
+    return 'Máy chủ gặp sự cố. Thử lại sau.'
+  }
+  return fallback
 }
 
 export function toSlug(raw: string): string {
@@ -308,10 +343,12 @@ export function formatDateTime(iso: string | null | undefined): string {
   }).format(date)
 }
 
-async function adminRequest<T>(
+type AdminMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+async function callAdmin<T>(
   path: string,
   token: string,
-  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal } = {},
+  options: { method?: AdminMethod; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -338,10 +375,12 @@ async function adminRequest<T>(
 
   if (!response.ok) {
     let msg = `Thao tác thất bại (${response.status}).`
+    let serverMessage: string | null = null
     try {
       const errBody = (await response.json()) as { message?: string }
       if (typeof errBody?.message === 'string' && errBody.message.trim().length > 0) {
         msg = errBody.message
+        serverMessage = errBody.message
       }
     } catch {
       // ignore non-json error body
@@ -351,13 +390,64 @@ async function adminRequest<T>(
     } else if (response.status === 403) {
       msg = 'Tài khoản của bạn không có quyền thực hiện thao tác này.'
     }
-    throw new AdminApiError(msg, response.status)
+    throw new AdminApiError(msg, response.status, serverMessage)
   }
 
   if (response.status === 204) {
     return undefined as T
   }
   return (await response.json()) as T
+}
+
+/**
+ * Source-compatible admin fetch used by ported feature modules (trends, accounts, showcase).
+ * Existing admin helpers continue to use callAdmin below.
+ */
+export async function adminRequest<T>(
+  path: string,
+  options: { method: AdminMethod; token: string; body?: unknown; signal?: AbortSignal; ok: number[] },
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${options.token}`,
+  }
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+  let response: Response
+  try {
+    response = await fetch(apiUrl(path), {
+      method: options.method,
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: options.signal,
+    })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error
+    }
+    throw new AdminApiError('Không kết nối được máy chủ.', 0)
+  }
+  if (!options.ok.includes(response.status)) {
+    let message: string | null = null
+    try {
+      const body: unknown = await response.json()
+      if (typeof body === 'object' && body !== null && typeof (body as { message?: unknown }).message === 'string') {
+        message = (body as { message: string }).message
+      }
+    } catch {
+      message = null
+    }
+    throw new AdminApiError(message ?? `HTTP ${response.status}`, response.status, message)
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  try {
+    return (await response.json()) as T
+  } catch {
+    throw new AdminApiError('Máy chủ trả về dữ liệu không đọc được.', response.status)
+  }
 }
 
 function buildQuery(params: Record<string, string | number | boolean | undefined | null>): string {
@@ -408,7 +498,7 @@ export async function uploadAdminImage(token: string, file: File): Promise<strin
 
 // 1. Dashboard
 export function getDashboardSummary(token: string, from?: string, to?: string, signal?: AbortSignal) {
-  return adminRequest<DashboardSummaryResponse>(
+  return callAdmin<DashboardSummaryResponse>(
     `/api/admin/dashboard/summary${buildQuery({ from, to })}`,
     token,
     { signal },
@@ -416,7 +506,7 @@ export function getDashboardSummary(token: string, from?: string, to?: string, s
 }
 
 export function getRevenueChart(token: string, from?: string, to?: string, signal?: AbortSignal) {
-  return adminRequest<RevenuePointResponse[]>(
+  return callAdmin<RevenuePointResponse[]>(
     `/api/admin/dashboard/revenue-chart${buildQuery({ from, to })}`,
     token,
     { signal },
@@ -428,7 +518,7 @@ export function getBestSellingProducts(
   params: { from?: string; to?: string; limit?: number } = {},
   signal?: AbortSignal,
 ) {
-  return adminRequest<BestSellingProductResponse[]>(
+  return callAdmin<BestSellingProductResponse[]>(
     `/api/admin/dashboard/best-selling-products${buildQuery(params)}`,
     token,
     { signal },
@@ -441,7 +531,7 @@ export function listAdminProducts(
   params: { status?: ProductStatus | ''; q?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
-  return adminRequest<PageResponse<ProductResponse>>(
+  return callAdmin<PageResponse<ProductResponse>>(
     `/api/admin/products${buildQuery({ status: params.status || undefined, q: params.q, page: params.page ?? 0, size: params.size ?? 15 })}`,
     token,
     { signal },
@@ -449,37 +539,37 @@ export function listAdminProducts(
 }
 
 export function getAdminProduct(token: string, id: number, signal?: AbortSignal) {
-  return adminRequest<ProductDetailResponse>(`/api/admin/products/${id}`, token, { signal })
+  return callAdmin<ProductDetailResponse>(`/api/admin/products/${id}`, token, { signal })
 }
 
 export function createAdminProduct(token: string, payload: ProductUpsertPayload) {
-  return adminRequest<ProductResponse>('/api/admin/products', token, { method: 'POST', body: payload })
+  return callAdmin<ProductResponse>('/api/admin/products', token, { method: 'POST', body: payload })
 }
 
 export function updateAdminProduct(token: string, id: number, payload: ProductUpsertPayload) {
-  return adminRequest<ProductResponse>(`/api/admin/products/${id}`, token, { method: 'PUT', body: payload })
+  return callAdmin<ProductResponse>(`/api/admin/products/${id}`, token, { method: 'PUT', body: payload })
 }
 
 export function addProductImage(token: string, productId: number, payload: ProductImagePayload) {
-  return adminRequest<ProductImageResponse>(`/api/admin/products/${productId}/images`, token, {
+  return callAdmin<ProductImageResponse>(`/api/admin/products/${productId}/images`, token, {
     method: 'POST',
     body: payload,
   })
 }
 
 export function updateProductImage(token: string, productId: number, imageId: number, payload: ProductImagePayload) {
-  return adminRequest<ProductImageResponse>(`/api/admin/products/${productId}/images/${imageId}`, token, {
+  return callAdmin<ProductImageResponse>(`/api/admin/products/${productId}/images/${imageId}`, token, {
     method: 'PUT',
     body: payload,
   })
 }
 
 export function deleteProductImage(token: string, productId: number, imageId: number) {
-  return adminRequest<void>(`/api/admin/products/${productId}/images/${imageId}`, token, { method: 'DELETE' })
+  return callAdmin<void>(`/api/admin/products/${productId}/images/${imageId}`, token, { method: 'DELETE' })
 }
 
 export function createProductVariant(token: string, productId: number, payload: ProductVariantPayload) {
-  return adminRequest<ProductVariantResponse>(`/api/admin/products/${productId}/variants`, token, {
+  return callAdmin<ProductVariantResponse>(`/api/admin/products/${productId}/variants`, token, {
     method: 'POST',
     body: payload,
   })
@@ -491,14 +581,14 @@ export function updateProductVariant(
   variantId: number,
   payload: ProductVariantPayload,
 ) {
-  return adminRequest<ProductVariantResponse>(`/api/admin/products/${productId}/variants/${variantId}`, token, {
+  return callAdmin<ProductVariantResponse>(`/api/admin/products/${productId}/variants/${variantId}`, token, {
     method: 'PUT',
     body: payload,
   })
 }
 
 export function updateVariantStock(token: string, productId: number, variantId: number, stockQuantity: number) {
-  return adminRequest<ProductVariantResponse>(`/api/admin/products/${productId}/variants/${variantId}/stock`, token, {
+  return callAdmin<ProductVariantResponse>(`/api/admin/products/${productId}/variants/${variantId}/stock`, token, {
     method: 'PATCH',
     body: { stockQuantity },
   })
@@ -506,51 +596,51 @@ export function updateVariantStock(token: string, productId: number, variantId: 
 
 // 3. Categories, Brands, Colors, Sizes
 export function listAdminCategories(token: string, signal?: AbortSignal) {
-  return adminRequest<CategoryResponse[]>('/api/admin/categories', token, { signal })
+  return callAdmin<CategoryResponse[]>('/api/admin/categories', token, { signal })
 }
 
 export function createAdminCategory(token: string, payload: CategoryPayload) {
-  return adminRequest<CategoryResponse>('/api/admin/categories', token, { method: 'POST', body: payload })
+  return callAdmin<CategoryResponse>('/api/admin/categories', token, { method: 'POST', body: payload })
 }
 
 export function updateAdminCategory(token: string, id: number, payload: CategoryPayload) {
-  return adminRequest<CategoryResponse>(`/api/admin/categories/${id}`, token, { method: 'PUT', body: payload })
+  return callAdmin<CategoryResponse>(`/api/admin/categories/${id}`, token, { method: 'PUT', body: payload })
 }
 
 export function listAdminBrands(token: string, signal?: AbortSignal) {
-  return adminRequest<BrandResponse[]>('/api/admin/brands', token, { signal })
+  return callAdmin<BrandResponse[]>('/api/admin/brands', token, { signal })
 }
 
 export function createAdminBrand(token: string, payload: BrandPayload) {
-  return adminRequest<BrandResponse>('/api/admin/brands', token, { method: 'POST', body: payload })
+  return callAdmin<BrandResponse>('/api/admin/brands', token, { method: 'POST', body: payload })
 }
 
 export function updateAdminBrand(token: string, id: number, payload: BrandPayload) {
-  return adminRequest<BrandResponse>(`/api/admin/brands/${id}`, token, { method: 'PUT', body: payload })
+  return callAdmin<BrandResponse>(`/api/admin/brands/${id}`, token, { method: 'PUT', body: payload })
 }
 
 export function listAdminColors(token: string, signal?: AbortSignal) {
-  return adminRequest<ColorResponse[]>('/api/admin/colors', token, { signal })
+  return callAdmin<ColorResponse[]>('/api/admin/colors', token, { signal })
 }
 
 export function createAdminColor(token: string, payload: ColorPayload) {
-  return adminRequest<ColorResponse>('/api/admin/colors', token, { method: 'POST', body: payload })
+  return callAdmin<ColorResponse>('/api/admin/colors', token, { method: 'POST', body: payload })
 }
 
 export function updateAdminColor(token: string, id: number, payload: ColorPayload) {
-  return adminRequest<ColorResponse>(`/api/admin/colors/${id}`, token, { method: 'PUT', body: payload })
+  return callAdmin<ColorResponse>(`/api/admin/colors/${id}`, token, { method: 'PUT', body: payload })
 }
 
 export function listAdminSizes(token: string, signal?: AbortSignal) {
-  return adminRequest<SizeResponse[]>('/api/admin/sizes', token, { signal })
+  return callAdmin<SizeResponse[]>('/api/admin/sizes', token, { signal })
 }
 
 export function createAdminSize(token: string, payload: SizePayload) {
-  return adminRequest<SizeResponse>('/api/admin/sizes', token, { method: 'POST', body: payload })
+  return callAdmin<SizeResponse>('/api/admin/sizes', token, { method: 'POST', body: payload })
 }
 
 export function updateAdminSize(token: string, id: number, payload: SizePayload) {
-  return adminRequest<SizeResponse>(`/api/admin/sizes/${id}`, token, { method: 'PUT', body: payload })
+  return callAdmin<SizeResponse>(`/api/admin/sizes/${id}`, token, { method: 'PUT', body: payload })
 }
 
 // 4. Orders
@@ -559,7 +649,7 @@ export function listAdminOrders(
   params: { status?: OrderStatus | ''; q?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
-  return adminRequest<PageResponse<OrderSummaryResponse>>(
+  return callAdmin<PageResponse<OrderSummaryResponse>>(
     `/api/admin/orders${buildQuery({ status: params.status || undefined, q: params.q, page: params.page ?? 0, size: params.size ?? 15 })}`,
     token,
     { signal },
@@ -567,11 +657,11 @@ export function listAdminOrders(
 }
 
 export function getAdminOrder(token: string, orderNumber: string, signal?: AbortSignal) {
-  return adminRequest<OrderDetailResponse>(`/api/admin/orders/${encodeURIComponent(orderNumber)}`, token, { signal })
+  return callAdmin<OrderDetailResponse>(`/api/admin/orders/${encodeURIComponent(orderNumber)}`, token, { signal })
 }
 
 export function updateAdminOrderStatus(token: string, orderNumber: string, status: OrderStatus) {
-  return adminRequest<OrderDetailResponse>(`/api/admin/orders/${encodeURIComponent(orderNumber)}/status`, token, {
+  return callAdmin<OrderDetailResponse>(`/api/admin/orders/${encodeURIComponent(orderNumber)}/status`, token, {
     method: 'PATCH',
     body: { status },
   })
@@ -583,7 +673,7 @@ export function listAdminPayments(
   params: { status?: PaymentStatus | ''; method?: PaymentMethod | ''; q?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
-  return adminRequest<PageResponse<PaymentResponse>>(
+  return callAdmin<PageResponse<PaymentResponse>>(
     `/api/admin/payments${buildQuery({
       status: params.status || undefined,
       method: params.method || undefined,
@@ -597,7 +687,7 @@ export function listAdminPayments(
 }
 
 export function updateAdminPaymentStatus(token: string, paymentReference: string, status: 'PAID' | 'FAILED') {
-  return adminRequest<PaymentResponse>(`/api/admin/payments/${encodeURIComponent(paymentReference)}/status`, token, {
+  return callAdmin<PaymentResponse>(`/api/admin/payments/${encodeURIComponent(paymentReference)}/status`, token, {
     method: 'PATCH',
     body: { status },
   })
@@ -609,7 +699,7 @@ export function listAdminCustomers(
   params: { status?: UserStatus | ''; q?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
-  return adminRequest<PageResponse<CustomerSummaryResponse>>(
+  return callAdmin<PageResponse<CustomerSummaryResponse>>(
     `/api/admin/customers${buildQuery({ status: params.status || undefined, q: params.q, page: params.page ?? 0, size: params.size ?? 15 })}`,
     token,
     { signal },
@@ -617,11 +707,11 @@ export function listAdminCustomers(
 }
 
 export function getAdminCustomer(token: string, customerId: number, signal?: AbortSignal) {
-  return adminRequest<CustomerDetailResponse>(`/api/admin/customers/${customerId}`, token, { signal })
+  return callAdmin<CustomerDetailResponse>(`/api/admin/customers/${customerId}`, token, { signal })
 }
 
 export function updateCustomerStatus(token: string, customerId: number, status: UserStatus) {
-  return adminRequest<CustomerDetailResponse>(`/api/admin/customers/${customerId}/status`, token, {
+  return callAdmin<CustomerDetailResponse>(`/api/admin/customers/${customerId}/status`, token, {
     method: 'PATCH',
     body: { status },
   })
@@ -633,7 +723,7 @@ export function listAdminReviews(
   params: { status?: ReviewStatus | ''; rating?: number | ''; q?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
-  return adminRequest<PageResponse<AdminReviewResponse>>(
+  return callAdmin<PageResponse<AdminReviewResponse>>(
     `/api/admin/reviews${buildQuery({
       status: params.status || undefined,
       rating: params.rating || undefined,
@@ -647,14 +737,14 @@ export function listAdminReviews(
 }
 
 export function updateReviewStatus(token: string, reviewId: number, status: ReviewStatus) {
-  return adminRequest<AdminReviewResponse>(`/api/admin/reviews/${reviewId}/status`, token, {
+  return callAdmin<AdminReviewResponse>(`/api/admin/reviews/${reviewId}/status`, token, {
     method: 'PATCH',
     body: { status },
   })
 }
 
 export function replyAdminReview(token: string, reviewId: number, reply: string) {
-  return adminRequest<AdminReviewResponse>(`/api/admin/reviews/${reviewId}/reply`, token, {
+  return callAdmin<AdminReviewResponse>(`/api/admin/reviews/${reviewId}/reply`, token, {
     method: 'PATCH',
     body: { reply },
   })
@@ -666,7 +756,7 @@ export function listAdminVouchers(
   params: { active?: boolean | ''; type?: VoucherType | ''; q?: string; page?: number; size?: number },
   signal?: AbortSignal,
 ) {
-  return adminRequest<PageResponse<VoucherResponse>>(
+  return callAdmin<PageResponse<VoucherResponse>>(
     `/api/admin/vouchers${buildQuery({
       active: params.active === '' ? undefined : params.active,
       type: params.type || undefined,
@@ -680,9 +770,9 @@ export function listAdminVouchers(
 }
 
 export function createAdminVoucher(token: string, payload: VoucherUpsertPayload) {
-  return adminRequest<VoucherResponse>('/api/admin/vouchers', token, { method: 'POST', body: payload })
+  return callAdmin<VoucherResponse>('/api/admin/vouchers', token, { method: 'POST', body: payload })
 }
 
 export function updateAdminVoucher(token: string, id: number, payload: VoucherUpsertPayload) {
-  return adminRequest<VoucherResponse>(`/api/admin/vouchers/${id}`, token, { method: 'PUT', body: payload })
+  return callAdmin<VoucherResponse>(`/api/admin/vouchers/${id}`, token, { method: 'PUT', body: payload })
 }

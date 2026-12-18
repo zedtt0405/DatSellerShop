@@ -30,6 +30,11 @@ export function isDisplayableImageUrl(url: string | null | undefined): url is st
   }
 }
 
+/** Prefer displayable absolute/relative URLs; null when callers should show a placeholder. */
+export function productImageSrc(url: string | null | undefined): string | null {
+  return isDisplayableImageUrl(url) ? url : null
+}
+
 export function isHexColor(value: string | null | undefined): value is string {
   return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value)
 }

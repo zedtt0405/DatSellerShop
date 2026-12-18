@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { hasAdminOrStaffRole } from '../api/admin.ts'
-import { authErrorMessage, validateLogin } from '../api/auth.ts'
+import { authErrorMessage, requiresPasswordChange, validateLogin } from '../api/auth.ts'
 import { useAuth } from '../auth/auth-context.ts'
 import AuthShell from '../components/auth/AuthShell.tsx'
 import PasswordInput from '../components/PasswordInput.tsx'
@@ -14,6 +14,7 @@ type LoginLocationState = {
   from?: string
   registered?: boolean
   resetSuccess?: boolean
+  passwordChanged?: boolean
 }
 
 function safeNext(from: unknown): string {
@@ -50,6 +51,10 @@ function LoginPage() {
     setError(null)
     try {
       const loggedInUser = await login(username, password)
+      if (requiresPasswordChange(loggedInUser)) {
+        navigate('/change-password', { replace: true })
+        return
+      }
       const fallbackRoute = hasAdminOrStaffRole(loggedInUser.roles) ? '/admin' : '/'
       const target = state?.from ? safeNext(state.from) : fallbackRoute
       navigate(target, { replace: true })
@@ -71,6 +76,9 @@ function LoginPage() {
   }
 
   if (user) {
+    if (requiresPasswordChange(user)) {
+      return <Navigate to="/change-password" replace />
+    }
     return (
       <AuthShell eyebrow="Tài khoản" title="Đăng nhập" subtitle="Phiên đăng nhập của bạn hiện đang hoạt động.">
         <p className="text-sm leading-6 text-ink">
@@ -110,6 +118,12 @@ function LoginPage() {
       {state?.resetSuccess ? (
         <p className="mt-4 border border-ink bg-neon/25 px-3.5 py-2.5 text-sm text-ink" role="status">
           Đặt lại mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới.
+        </p>
+      ) : null}
+
+      {state?.passwordChanged ? (
+        <p className="mt-4 border border-ink bg-neon/25 px-3.5 py-2.5 text-sm text-ink" role="status">
+          Đổi mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới.
         </p>
       ) : null}
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { requiresPasswordChange } from '../api/auth.ts'
 import {
   CartApiError,
   addCartItem,
@@ -48,7 +49,9 @@ function summarize(id: number | null, items: CartResponse['items']): CartRespons
 function CartProvider({ children }: { children: ReactNode }) {
   const { user, isInitializing, getAccessToken, expireSession } = useAuth()
   const isGuest = !isInitializing && !user
-  const customerId = !isInitializing && user && hasCustomerRole(user.roles) ? user.id : null
+  // Skip cart APIs while a temporary password JWT is restricted to auth/me + change-password.
+  const customerId =
+    !isInitializing && user && !requiresPasswordChange(user) && hasCustomerRole(user.roles) ? user.id : null
   const [guestEntries, setGuestEntries] = useState<GuestCartEntry[]>(() => readGuestCartEntries())
   const [cart, setCart] = useState<CartResponse | null>(null)
   const [ownerId, setOwnerId] = useState<number | null>(null)

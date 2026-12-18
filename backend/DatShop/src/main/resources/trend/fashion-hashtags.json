@@ -1,0 +1,471 @@
+{
+ "_comment": "Curated Vietnamese fashion hashtags (style or garment). Only hashtags listed here are published as fashion trends. 'required': a product must contain at least one of these terms (name, category, description, brand) to be related; 'terms': extra terms that raise the match score. Empty required = no product matching (generic hashtags such as #ootd are trend context only). Terms are folded (lowercase, no accents). Terms with Vietnamese accents are compared accent-sensitively (đầm ≠ đậm, trơn ≠ tròn); ASCII terms are compared on folded text.",
+ "excludedFragments": [
+  "sale",
+  "khuyenmai",
+  "voucher",
+  "flashsale",
+  "livestream",
+  "freeship",
+  "giamgia",
+  "magiamgia",
+  "deal",
+  "xakho",
+  "thanhly",
+  "dongia",
+  "luongve",
+  "salesap",
+  "chotdon",
+  "giare"
+ ],
+ "groups": [
+  {
+   "key": "streetwear",
+   "label": "Streetwear",
+   "kind": "STYLE",
+   "required": [
+    "hoodie",
+    "cargo",
+    "jogger",
+    "oversize",
+    "streetwear",
+    "bomber",
+    "quan tui hop",
+    "graphic tee"
+   ],
+   "terms": [
+    "street style",
+    "local brand",
+    "form rong"
+   ]
+  },
+  {
+   "key": "y2k",
+   "label": "Y2K",
+   "kind": "STYLE",
+   "required": [
+    "y2k",
+    "baby tee",
+    "croptop",
+    "crop top",
+    "ong loe",
+    "flare",
+    "mini skirt",
+    "chan vay ngan"
+   ],
+   "terms": [
+    "retro",
+    "low rise"
+   ]
+  },
+  {
+   "key": "vintage",
+   "label": "Vintage",
+   "kind": "STYLE",
+   "required": [
+    "vintage",
+    "retro",
+    "corduroy",
+    "nhung tam",
+    "so mi hoa",
+    "hoa nhi"
+   ],
+   "terms": [
+    "cổ điển",
+    "wash",
+    "bạc màu"
+   ]
+  },
+  {
+   "key": "minimalist",
+   "label": "Tối giản",
+   "kind": "STYLE",
+   "required": [
+    "basic",
+    "minimal",
+    "minimalist",
+    "tối giản",
+    "trơn"
+   ],
+   "terms": [
+    "đơn giản",
+    "trung tính"
+   ]
+  },
+  {
+   "key": "oldmoney",
+   "label": "Old money",
+   "kind": "STYLE",
+   "required": [
+    "old money",
+    "polo",
+    "blazer",
+    "quan tay",
+    "cardigan",
+    "len det",
+    "linen",
+    "loafer",
+    "so mi"
+   ],
+   "terms": [
+    "thanh lich",
+    "quiet luxury",
+    "lich lam"
+   ]
+  },
+  {
+   "key": "oversize",
+   "label": "Oversize",
+   "kind": "STYLE",
+   "required": [
+    "oversize",
+    "oversized",
+    "form rong",
+    "boxy"
+   ],
+   "terms": [
+    "rong",
+    "unisex"
+   ]
+  },
+  {
+   "key": "outfit",
+   "label": "Outfit tổng hợp",
+   "kind": "STYLE",
+   "required": [],
+   "terms": []
+  },
+  {
+   "key": "phoido",
+   "label": "Phối đồ",
+   "kind": "STYLE",
+   "required": [],
+   "terms": []
+  },
+  {
+   "key": "hoodie",
+   "label": "Hoodie",
+   "kind": "GARMENT",
+   "required": [
+    "hoodie",
+    "sweatshirt",
+    "áo nỉ",
+    "áo khoác nỉ"
+   ],
+   "terms": [
+    "nỉ bông",
+    "mũ trùm",
+    "zip"
+   ]
+  },
+  {
+   "key": "cargo",
+   "label": "Quần cargo",
+   "kind": "GARMENT",
+   "required": [
+    "cargo",
+    "quan tui hop",
+    "tui hop"
+   ],
+   "terms": [
+    "kaki",
+    "jogger"
+   ]
+  },
+  {
+   "key": "jeans",
+   "label": "Jeans",
+   "kind": "GARMENT",
+   "required": [
+    "jean",
+    "jeans",
+    "denim",
+    "quan bo"
+   ],
+   "terms": [
+    "baggy",
+    "ong rong",
+    "wide leg",
+    "ong suong",
+    "slim"
+   ]
+  },
+  {
+   "key": "vay",
+   "label": "Váy / đầm",
+   "kind": "GARMENT",
+   "required": [
+    "váy",
+    "đầm",
+    "dress",
+    "chân váy",
+    "skirt"
+   ],
+   "terms": [
+    "xòe",
+    "midi",
+    "maxi",
+    "hoa nhí"
+   ]
+  },
+  {
+   "key": "sneaker",
+   "label": "Sneaker",
+   "kind": "GARMENT",
+   "required": [
+    "sneaker",
+    "sneakers",
+    "giay the thao",
+    "giay sneaker"
+   ],
+   "terms": [
+    "giay",
+    "de bang",
+    "chunky"
+   ]
+  }
+ ],
+ "hashtags": [
+  {
+   "hashtag": "streetwear",
+   "group": "streetwear"
+  },
+  {
+   "hashtag": "streetstyle",
+   "group": "streetwear"
+  },
+  {
+   "hashtag": "streetwearvietnam",
+   "group": "streetwear"
+  },
+  {
+   "hashtag": "localbrand",
+   "group": "streetwear"
+  },
+  {
+   "hashtag": "localbrandvietnam",
+   "group": "streetwear"
+  },
+  {
+   "hashtag": "y2k",
+   "group": "y2k"
+  },
+  {
+   "hashtag": "y2kfashion",
+   "group": "y2k"
+  },
+  {
+   "hashtag": "y2koutfit",
+   "group": "y2k"
+  },
+  {
+   "hashtag": "y2kstyle",
+   "group": "y2k"
+  },
+  {
+   "hashtag": "vintage",
+   "group": "vintage"
+  },
+  {
+   "hashtag": "vintagefashion",
+   "group": "vintage"
+  },
+  {
+   "hashtag": "vintageoutfit",
+   "group": "vintage"
+  },
+  {
+   "hashtag": "dovintage",
+   "group": "vintage"
+  },
+  {
+   "hashtag": "minimalist",
+   "group": "minimalist"
+  },
+  {
+   "hashtag": "minimaliststyle",
+   "group": "minimalist"
+  },
+  {
+   "hashtag": "basicoutfit",
+   "group": "minimalist"
+  },
+  {
+   "hashtag": "phoidobasic",
+   "group": "minimalist"
+  },
+  {
+   "hashtag": "oldmoney",
+   "group": "oldmoney"
+  },
+  {
+   "hashtag": "oldmoneystyle",
+   "group": "oldmoney"
+  },
+  {
+   "hashtag": "oldmoneyoutfit",
+   "group": "oldmoney"
+  },
+  {
+   "hashtag": "quietluxury",
+   "group": "oldmoney"
+  },
+  {
+   "hashtag": "oversize",
+   "group": "oversize"
+  },
+  {
+   "hashtag": "oversized",
+   "group": "oversize"
+  },
+  {
+   "hashtag": "aothunoversize",
+   "group": "oversize",
+   "required": [
+    "ao thun",
+    "tee",
+    "t shirt"
+   ],
+   "terms": [
+    "oversize",
+    "form rong"
+   ]
+  },
+  {
+   "hashtag": "oversizetee",
+   "group": "oversize",
+   "required": [
+    "ao thun",
+    "tee",
+    "t shirt"
+   ],
+   "terms": [
+    "oversize",
+    "form rong"
+   ]
+  },
+  {
+   "hashtag": "hoodie",
+   "group": "hoodie"
+  },
+  {
+   "hashtag": "hoodieoutfit",
+   "group": "hoodie"
+  },
+  {
+   "hashtag": "aohoodie",
+   "group": "hoodie"
+  },
+  {
+   "hashtag": "cargopants",
+   "group": "cargo"
+  },
+  {
+   "hashtag": "quancargo",
+   "group": "cargo"
+  },
+  {
+   "hashtag": "jeans",
+   "group": "jeans"
+  },
+  {
+   "hashtag": "baggyjeans",
+   "group": "jeans",
+   "terms": [
+    "baggy",
+    "ong rong",
+    "wide leg"
+   ]
+  },
+  {
+   "hashtag": "quanjean",
+   "group": "jeans"
+  },
+  {
+   "hashtag": "denim",
+   "group": "jeans"
+  },
+  {
+   "hashtag": "widelegjeans",
+   "group": "jeans",
+   "terms": [
+    "wide leg",
+    "ong rong",
+    "ong suong"
+   ]
+  },
+  {
+   "hashtag": "vayxinh",
+   "group": "vay"
+  },
+  {
+   "hashtag": "chanvay",
+   "group": "vay",
+   "required": [
+    "chân váy",
+    "skirt"
+   ]
+  },
+  {
+   "hashtag": "damxinh",
+   "group": "vay",
+   "required": [
+    "đầm",
+    "dress"
+   ]
+  },
+  {
+   "hashtag": "dressoutfit",
+   "group": "vay",
+   "required": [
+    "đầm",
+    "dress",
+    "váy liền"
+   ]
+  },
+  {
+   "hashtag": "vaydam",
+   "group": "vay"
+  },
+  {
+   "hashtag": "sneaker",
+   "group": "sneaker"
+  },
+  {
+   "hashtag": "sneakers",
+   "group": "sneaker"
+  },
+  {
+   "hashtag": "giaysneaker",
+   "group": "sneaker"
+  },
+  {
+   "hashtag": "outfit",
+   "group": "outfit"
+  },
+  {
+   "hashtag": "ootd",
+   "group": "outfit"
+  },
+  {
+   "hashtag": "outfitideas",
+   "group": "outfit"
+  },
+  {
+   "hashtag": "outfitoftheday",
+   "group": "outfit"
+  },
+  {
+   "hashtag": "phoido",
+   "group": "phoido"
+  },
+  {
+   "hashtag": "phoidodep",
+   "group": "phoido"
+  },
+  {
+   "hashtag": "mixdo",
+   "group": "phoido"
+  }
+ ]
+}

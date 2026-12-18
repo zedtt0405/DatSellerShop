@@ -7,6 +7,7 @@ import com.DatShop.dto.auth.ForgotPasswordRequest;
 import com.DatShop.dto.auth.LoginRequest;
 import com.DatShop.dto.auth.RegisterRequest;
 import com.DatShop.dto.auth.ResetPasswordRequest;
+import com.DatShop.dto.auth.TokenPasswordResetRequest;
 import com.DatShop.exception.ApiError;
 import com.DatShop.service.AuthService;
 import com.DatShop.service.PasswordResetService;
@@ -39,10 +40,15 @@ public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
+    private final com.DatShop.service.auth.PasswordResetService passwordResetLinkService;
 
-    public AuthController(AuthService authService, PasswordResetService passwordResetService) {
+    public AuthController(
+            AuthService authService,
+            PasswordResetService passwordResetService,
+            com.DatShop.service.auth.PasswordResetService passwordResetLinkService) {
         this.authService = authService;
         this.passwordResetService = passwordResetService;
+        this.passwordResetLinkService = passwordResetLinkService;
     }
 
     @Operation(summary = "Register a customer account")
@@ -112,5 +118,21 @@ public class AuthController {
     public Map<String, String> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordResetService.resetPassword(request.email(), request.otp(), request.newPassword());
         return Map.of("message", "Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.");
+    }
+
+    @Operation(
+            summary = "Reset password with an emailed one-time link token",
+            description = "Used by the link an ADMIN sends from account support. Separate from the OTP flow. "
+                    + "The token works once; a successful reset revokes earlier JWTs.")
+    @SecurityRequirements
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Password changed"),
+            @ApiResponse(responseCode = "400", description = "Invalid, used or expired token, or validation error",
+                    content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    @PostMapping("/password/reset")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPasswordWithToken(@Valid @RequestBody TokenPasswordResetRequest request) {
+        passwordResetLinkService.resetPassword(request.token(), request.newPassword());
     }
 }

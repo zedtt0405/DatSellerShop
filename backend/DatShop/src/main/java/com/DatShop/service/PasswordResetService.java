@@ -9,6 +9,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.io.UnsupportedEncodingException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
@@ -88,6 +89,9 @@ public class PasswordResetService {
         }
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
+        // Revokes JWTs issued before the reset and ends any pending temporary password.
+        user.setCredentialsChangedAt(LocalDateTime.now());
+        user.setMustChangePassword(false);
         otpStore.remove(email);
     }
 

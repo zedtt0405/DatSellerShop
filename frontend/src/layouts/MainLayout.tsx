@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router'
 import SiteFooter from '../components/SiteFooter.tsx'
 import SiteHeader from '../components/SiteHeader.tsx'
+import SupportChatWidget from '../components/support/SupportChatWidget.tsx'
 
 function MainLayout() {
   return (
@@ -10,6 +11,7 @@ function MainLayout() {
         <Outlet />
       </main>
       <SiteFooter />
+      <SupportChatWidget />
     </div>
   )
 }

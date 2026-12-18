@@ -9,6 +9,7 @@ import HeaderSearch from './HeaderSearch.tsx'
 
 const links = [
   { to: '/shop', label: 'Sản phẩm', end: false },
+  { to: '/trends', label: 'Xu hướng', end: false },
   { to: '/try-on', label: 'Thử đồ AI', end: false },
 ]
 
@@ -289,7 +290,7 @@ function SiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-white">
+    <header className="sticky top-0 z-[45] border-b border-line bg-white">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-6">
         <Link
           to="/"

@@ -19,7 +19,8 @@ public final class UserMapper {
                 user.getFullName(),
                 user.getPhoneNumber(),
                 user.getStatus().name(),
-                roleNames(user));
+                roleNames(user),
+                Boolean.TRUE.equals(user.getMustChangePassword()));
     }
 
     public static ProfileResponse toProfile(User user) {
@@ -41,7 +42,8 @@ public final class UserMapper {
                 user.getUsername(),
                 user.getEmail(),
                 user.getFullName(),
-                roleNames(user));
+                roleNames(user),
+                Boolean.TRUE.equals(user.getMustChangePassword()));
     }
 
     private static List<String> roleNames(User user) {

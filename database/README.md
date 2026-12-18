@@ -17,9 +17,9 @@ Do not put MySQL passwords, JWT secrets, or other credentials in these SQL files
 
 1. Install MySQL 8.x.
 2. Execute `00_create_database.sql` as a MySQL administrator. This creates `smart_fashion_shop` if it does not already exist and selects it.
-3. Execute `01_schema.sql` against that **empty** database. It creates the 20 active tables.
+3. Execute `01_schema.sql` against that **empty** database. It creates the 33 active tables.
 4. Execute `02_seed_roles.sql`. It inserts `CUSTOMER`, `STAFF`, and `ADMIN` if they are missing.
-5. Execute `03_verify.sql` and confirm 20 application tables plus the three roles.
+5. Execute `03_verify.sql` and confirm 33 application tables plus the three roles.
 6. Configure local Spring Boot credentials in `backend/DatShop/application-local.properties` (gitignored). Set at least:
    - `spring.datasource.url`
    - `spring.datasource.username`
@@ -60,7 +60,7 @@ Do not rely on `ddl-auto=update` to invent missing columns after running `01_sch
 
 `RoleDataInitializer` also inserts the three roles on application startup if they are absent. `02_seed_roles.sql` is still required so a database built from SQL is complete before the first boot.
 
-## Active tables (20)
+## Active tables (33)
 
 | Table | Purpose |
 | --- | --- |
@@ -84,6 +84,22 @@ Do not rely on `ddl-auto=update` to invent missing columns after running `01_sch
 | `order_items` | Historical line snapshots |
 | `payments` | One payment per order |
 | `product_reviews` | One review per user per product |
+| `password_reset_tokens` | One-time reset links sent by ADMIN account support (SHA-256 hash only) |
+| `account_audit_logs` | ADMIN support actions on accounts (no secrets) |
+| `support_conversations` | Customer ↔ staff support chat threads |
+| `support_messages` | Support chat messages |
+| `trend_topics` | Curated fashion trend definitions |
+| `trend_import_batches` | One imported snapshot of hashtag metrics |
+| `trend_hashtag_metrics` | Hashtag metrics per snapshot |
+| `trend_sync_runs` | Trend sync attempts (unique `run_key`) |
+| `trend_notifications` | ADMIN trend notifications (unique `dedup_key`) |
+| `trend_notification_reads` | Which ADMIN read which notification |
+| `trend_product_mappings` | ADMIN-confirmed/rejected hashtag ↔ product matches |
+| `trend_weekly_reports` | Stored weekly trend reports and email status |
+| `homepage_showcase_items` | Homepage Gallery / New Arrivals picks |
+
+`users` also has `credentials_changed_at` (JWTs issued earlier are rejected) and `must_change_password`
+(set by an ADMIN temporary password).
 
 ## Legacy tables
 
@@ -107,7 +123,9 @@ It is idempotent. It does not create admin/admin, customer accounts, products, o
 
 ## Foreign keys
 
-All foreign keys use InnoDB default `NO ACTION` / `RESTRICT` behavior. There is no `ON DELETE CASCADE`.
+Core shop foreign keys use InnoDB default `NO ACTION` / `RESTRICT` behavior. Only dependent feature rows cascade
+or are nulled: reset tokens, support messages, trend metrics/reads/mappings and showcase picks use `ON DELETE CASCADE`;
+`trend_sync_runs.batch_id` / `triggered_by` and `trend_product_mappings.updated_by` use `ON DELETE SET NULL`.
 
 Historical rows (`orders`, `order_items`, `payments`) must not disappear because catalog or account data later changes.
 
@@ -156,6 +174,22 @@ Use these scripts on:
 
 - a new empty clone database, or
 - a clearly named temporary database such as `smart_fashion_shop_schema_test`
+
+### Upgrading an existing working database
+
+There are no versioned migrations in this package. Local development keeps `spring.jpa.hibernate.ddl-auto=update`,
+which creates the new feature tables and adds the two `users` columns on the next start. If you prefer to apply them
+by hand (back up first, review before running), copy the `CREATE TABLE` statements for tables 21-33 from
+`01_schema.sql` and add the user columns:
+
+```sql
+ALTER TABLE users
+    ADD COLUMN credentials_changed_at DATETIME(6) NULL,
+    ADD COLUMN must_change_password BIT(1) NOT NULL DEFAULT b'0';
+```
+
+Existing columns are kept; nothing is dropped. The regression and concurrency test bootstraps build their database
+from `01_schema.sql` and validate it with `ddl-auto=validate`.
 
 ## Collation note
 

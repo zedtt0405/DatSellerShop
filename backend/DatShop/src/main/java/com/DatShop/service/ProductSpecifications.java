@@ -63,21 +63,29 @@ final class ProductSpecifications {
             if (criteria.gender() != null) {
                 predicates.add(cb.equal(root.get("gender"), criteria.gender()));
             }
+            // Size, color and inStock=true must all hold on the SAME active variant.
+            List<VariantPredicate> variantPredicates = new ArrayList<>();
             if (hasText(criteria.sizeName())) {
-                predicates.add(existsActiveVariant(root, query, cb, sizePredicate(cb, criteria.sizeName())));
+                variantPredicates.add(sizePredicate(cb, criteria.sizeName()));
             }
             if (hasText(criteria.color())) {
-                predicates.add(existsActiveVariant(root, query, cb, colorPredicate(cb, criteria.color())));
+                variantPredicates.add(colorPredicate(cb, criteria.color()));
+            }
+            if (Boolean.TRUE.equals(criteria.inStock())) {
+                variantPredicates.add((variant, builder) -> builder.greaterThan(variant.get("stockQuantity"), 0));
+            }
+            if (!variantPredicates.isEmpty()) {
+                predicates.add(existsActiveVariant(root, query, cb, (variant, builder) -> builder.and(
+                        variantPredicates.stream()
+                                .map(p -> p.apply(variant, builder))
+                                .toArray(Predicate[]::new))));
             }
             if (Boolean.TRUE.equals(criteria.featured())) {
                 predicates.add(cb.isTrue(root.get("featured")));
             } else if (Boolean.FALSE.equals(criteria.featured())) {
                 predicates.add(cb.isFalse(root.get("featured")));
             }
-            if (Boolean.TRUE.equals(criteria.inStock())) {
-                predicates.add(existsActiveVariant(root, query, cb, (variant, builder) -> builder.greaterThan(
-                        variant.get("stockQuantity"), 0)));
-            } else if (Boolean.FALSE.equals(criteria.inStock())) {
+            if (Boolean.FALSE.equals(criteria.inStock())) {
                 predicates.add(cb.not(existsActiveVariant(root, query, cb, (variant, builder) -> builder.greaterThan(
                         variant.get("stockQuantity"), 0))));
             }

@@ -3,6 +3,7 @@ package com.DatShop.config;
 import com.DatShop.security.JwtAuthenticationFilter;
 import com.DatShop.security.RestAccessDeniedHandler;
 import com.DatShop.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -65,11 +66,14 @@ public class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
+                        // SSE/async re-dispatches: the original request was already authorized.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/auth/register",
                                 "/api/auth/login",
                                 "/api/auth/forgot-password",
-                                "/api/auth/reset-password").permitAll()
+                                "/api/auth/reset-password",
+                                "/api/auth/password/reset").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/payments/vnpay-return",
@@ -82,7 +86,10 @@ public class SecurityConfig {
                                 "/api/sizes",
                                 "/api/sizes/**",
                                 "/api/colors",
-                                "/api/colors/**")
+                                "/api/colors/**",
+                                "/api/trends",
+                                "/api/trends/**",
+                                "/api/homepage/showcase")
                         .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated())

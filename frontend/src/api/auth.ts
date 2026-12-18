@@ -20,6 +20,13 @@ export type SessionUser = {
   roles: string[]
   phoneNumber: string | null
   status: string | null
+  /** True when an ADMIN-assigned temporary password must be changed before other APIs work. Absent/false for normal users. */
+  mustChangePassword: boolean
+}
+
+/** True only when the API explicitly set the flag (missing field stays optional/compatible). */
+export function requiresPasswordChange(user: SessionUser | null | undefined): boolean {
+  return user?.mustChangePassword === true
 }
 
 export type RegisterInput = {
@@ -85,6 +92,9 @@ export function authErrorMessage(error: unknown, fallback: string): string {
     return 'Tên đăng nhập hoặc mật khẩu không đúng.'
   }
   if (error.status === 403) {
+    if (error.serverMessage === 'Password change required') {
+      return 'Bạn cần đổi mật khẩu tạm trước khi tiếp tục.'
+    }
     return 'Bạn không có quyền thực hiện thao tác này.'
   }
   if (error.status === 409) {
@@ -299,6 +309,7 @@ function readSessionUser(value: unknown): SessionUser | null {
     roles: value.roles as string[],
     phoneNumber,
     status,
+    mustChangePassword: value.mustChangePassword === true,
   }
 }
 

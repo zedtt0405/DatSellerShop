@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { hasAdminOnlyRole, hasAdminOrStaffRole } from '../api/admin.ts'
 import { useAuth } from '../auth/auth-context.ts'
+import { useSupportBadge } from '../components/support/useSupportBadge.ts'
+import { useTrendAlertBadge } from '../components/trends/useTrendAlertBadge.ts'
 
 const focusRing =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink'
@@ -14,6 +16,9 @@ function AdminLayout() {
 
   const canAccess = Boolean(user && hasAdminOrStaffRole(user.roles))
   const isAdmin = Boolean(user && hasAdminOnlyRole(user.roles))
+  const supportBadge = useSupportBadge(canAccess)
+  const trendUnread = useTrendAlertBadge(isAdmin)
+  const chatBadge = supportBadge ? supportBadge.waitingCount + supportBadge.myUnreadCount : 0
 
   useEffect(() => {
     if (isInitializing || user) {
@@ -52,7 +57,7 @@ function AdminLayout() {
     )
   }
 
-  const navItems = [
+  const navItems: Array<{ to: string; label: string; end: boolean; badge?: number }> = [
     { to: '/admin', label: 'Tổng quan', end: true },
     { to: '/admin/products', label: 'Sản phẩm & Kho', end: false },
     { to: '/admin/catalog', label: 'Danh mục & Thuộc tính', end: false },
@@ -60,12 +65,21 @@ function AdminLayout() {
     { to: '/admin/payments', label: 'Thanh toán', end: false },
     { to: '/admin/customers', label: 'Khách hàng', end: false },
     { to: '/admin/reviews', label: 'Đánh giá', end: false },
-    ...(isAdmin ? [{ to: '/admin/vouchers', label: 'Mã giảm giá', end: false }] : []),
+    { to: '/admin/support', label: 'Chat hỗ trợ', end: false, badge: chatBadge },
+    ...(isAdmin
+      ? [
+          { to: '/admin/vouchers', label: 'Mã giảm giá', end: false },
+          { to: '/admin/showcase', label: 'Trưng bày trang chủ', end: false },
+          { to: '/admin/trend-alerts', label: 'Cảnh báo xu hướng', end: false, badge: trendUnread },
+          { to: '/admin/trends', label: 'Dữ liệu xu hướng', end: false },
+          { to: '/admin/accounts', label: 'Nhân viên & phân quyền', end: false },
+        ]
+      : []),
   ]
 
   function navLinkClass({ isActive }: { isActive: boolean }) {
     return [
-      'block px-3 py-2.5 text-sm font-medium transition-colors',
+      'flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium transition-colors',
       focusRing,
       isActive ? 'bg-neon font-semibold text-ink' : 'text-ink hover:bg-line/70',
     ].join(' ')
@@ -124,7 +138,12 @@ function AdminLayout() {
           <nav className="space-y-1" aria-label="Quản trị">
             {navItems.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass}>
-                {item.label}
+                <span>{item.label}</span>
+                {item.badge != null && item.badge > 0 ? (
+                  <span className="inline-flex min-h-5 min-w-5 items-center justify-center bg-ink px-1.5 text-[11px] font-semibold text-white">
+                    {item.badge > 99 ? '99+' : item.badge}
+                  </span>
+                ) : null}
               </NavLink>
             ))}
           </nav>
@@ -153,7 +172,12 @@ function AdminLayout() {
                     className={navLinkClass}
                     onClick={() => setMobileMenuOpen(false)}
                   >
-                    {item.label}
+                    <span>{item.label}</span>
+                    {item.badge != null && item.badge > 0 ? (
+                      <span className="inline-flex min-h-5 min-w-5 items-center justify-center bg-ink px-1.5 text-[11px] font-semibold text-white">
+                        {item.badge > 99 ? '99+' : item.badge}
+                      </span>
+                    ) : null}
                   </NavLink>
                 ))}
               </nav>

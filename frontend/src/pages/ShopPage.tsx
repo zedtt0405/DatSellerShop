@@ -167,7 +167,7 @@ function PriceRangeSlider({
 }
 
 function ShopPage() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const urlQuery = (searchParams.get('q') ?? '').trim()
   const [searchInput, setSearchInput] = useState(urlQuery)
   const [filters, setFilters] = useState<Filters>(() => ({ ...INITIAL_FILTERS, q: urlQuery }))
@@ -329,6 +329,11 @@ function ShopPage() {
     setSearchInput('')
     setPriceDraft([PRICE_MIN, PRICE_MAX])
     setFilters(INITIAL_FILTERS)
+    if (searchParams.has('q')) {
+      const nextParams = new URLSearchParams(searchParams)
+      nextParams.delete('q')
+      setSearchParams(nextParams, { replace: true })
+    }
   }
 
   const activeFilterCount =

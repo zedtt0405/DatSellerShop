@@ -4,66 +4,58 @@ import { listProducts, type ProductCardResponse } from '../api/catalog.ts'
 import CollectionSection from '../components/home/CollectionSection.tsx'
 import GallerySection from '../components/home/GallerySection.tsx'
 import HeroBanner from '../components/home/HeroBanner.tsx'
-import ProductCard from '../components/home/ProductCard.tsx'
+import NewArrivals from '../components/home/NewArrivals.tsx'
+import TrendHighlights from '../components/home/TrendHighlights.tsx'
+import { useShowcase } from '../components/home/useShowcase.ts'
 
 function HomePage() {
-  const [products, setProducts] = useState<ProductCardResponse[]>([])
-  const [loading, setLoading] = useState(true)
+  const showcase = useShowcase()
+  const [fallback, setFallback] = useState<ProductCardResponse[] | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     listProducts({ sort: 'createdAt,desc', page: 0, size: 12 }, controller.signal)
       .then((page) => {
         if (!controller.signal.aborted) {
-          setProducts(page.content)
-          setLoading(false)
+          setFallback(page.content)
         }
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.name === 'AbortError') {
           return
         }
-        setLoading(false)
+        if (!controller.signal.aborted) {
+          setFallback([])
+        }
       })
     return () => controller.abort()
   }, [])
 
-  const newArrivals = products.slice(0, 4)
-  const galleryProducts = products.length > 4 ? products.slice(4) : products
+  const showcaseReady = showcase !== null
+  const fallbackReady = fallback !== null
+  const newArrivals =
+    showcaseReady && showcase.newArrivals.length > 0
+      ? showcase.newArrivals
+      : fallbackReady
+        ? fallback.slice(0, 4)
+        : null
+  const galleryProducts =
+    showcaseReady && showcase.gallery.length > 0
+      ? showcase.gallery
+      : fallbackReady
+        ? fallback.length > 4
+          ? fallback.slice(4)
+          : fallback
+        : null
+  const galleryLoading = galleryProducts === null
 
   return (
     <>
       <HeroBanner />
 
-      <section className="mx-auto max-w-7xl px-4 py-14 md:px-6 md:py-20">
-        <h2 className="text-center text-2xl font-semibold tracking-[0.18em] text-ink md:text-3xl">
-          NEW ARRIVAL
-        </h2>
-        <p className="mx-auto mt-3 max-w-xl text-center text-sm leading-6 text-ash">
-          Những thiết kế mới nhất vừa lên kệ tại DatSellerShop.
-        </p>
+      <NewArrivals products={newArrivals} />
 
-        {loading ? (
-          <p className="mt-10 text-center text-sm text-ash">Đang tải sản phẩm mới...</p>
-        ) : newArrivals.length === 0 ? (
-          <p className="mt-10 text-center text-sm text-ash">Chưa có sản phẩm mới.</p>
-        ) : (
-          <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4">
-            {newArrivals.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
-
-        <div className="mt-10 text-center">
-          <Link
-            to="/shop"
-            className="inline-flex min-h-11 items-center border border-ink px-6 text-sm font-semibold text-ink hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            Xem tất cả
-          </Link>
-        </div>
-      </section>
+      <TrendHighlights />
 
       <section className="bg-ash text-white">
         <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 md:grid-cols-5 md:px-6 md:py-16">
@@ -100,7 +92,7 @@ function HomePage() {
       </section>
 
       <CollectionSection />
-      <GallerySection products={galleryProducts} loading={loading} />
+      <GallerySection products={galleryProducts ?? []} loading={galleryLoading} />
     </>
   )
 }

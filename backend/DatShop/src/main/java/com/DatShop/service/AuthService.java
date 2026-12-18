@@ -128,6 +128,8 @@ public class AuthService {
             throw new BusinessRuleException("Mật khẩu mới phải khác mật khẩu hiện tại.");
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        // Completes an ADMIN-assigned temporary password; the current session keeps working.
+        user.setMustChangePassword(false);
     }
 
     private static String normalizePhone(String phoneNumber) {

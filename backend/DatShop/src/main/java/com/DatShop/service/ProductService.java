@@ -128,6 +128,19 @@ public class ProductService {
         return ProductQuerySupport.pageResponse(page, content);
     }
 
+    /** Card view of already loaded products (primary image + stock), keyed by product id. No visibility filter. */
+    public Map<Long, ProductCardResponse> cardsFor(List<Product> products) {
+        List<Long> productIds = products.stream().map(Product::getId).toList();
+        Map<Long, String> primaryImages = primaryImageUrls(productIds);
+        Set<Long> inStockIds = inStockIds(productIds);
+        Map<Long, ProductCardResponse> cards = new java.util.HashMap<>();
+        for (Product product : products) {
+            cards.put(product.getId(), CatalogMapper.toProductCard(
+                    product, primaryImages.get(product.getId()), inStockIds.contains(product.getId())));
+        }
+        return cards;
+    }
+
     public ProductDetailResponse getPublicBySlug(String slug) {
         String normalized = Text.emptyToNull(slug);
         Product product = productRepository.findBySlug(normalized)

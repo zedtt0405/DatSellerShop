@@ -1,5 +1,6 @@
 package com.DatShop;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
@@ -28,14 +29,22 @@ import com.DatShop.service.ColorService;
 import com.DatShop.service.ProductService;
 import com.DatShop.service.ProductVariantService;
 import com.DatShop.service.SizeService;
+import com.jayway.jsonpath.JsonPath;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -63,6 +72,9 @@ class CatalogApiIntegrationTest {
 
     @Autowired
     private ProductVariantService productVariantService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void publicCatalogGetsAreAccessibleWithoutJwt() throws Exception {
@@ -242,6 +254,60 @@ class CatalogApiIntegrationTest {
     }
 
     @Test
+    void sizeColorAndInStockMustMatchSameVariant() throws Exception {
+        String suffix = suffix();
+        Long categoryId = activeCategory("combo-cat-" + suffix);
+        Long brandId = activeBrand("combo-brand-" + suffix);
+        Long medium = sizeService.create(new SizeCreateRequest("M-" + suffix, 1, true)).id();
+        Long large = sizeService.create(new SizeCreateRequest("L-" + suffix, 2, true)).id();
+        Long black = colorService.create(new ColorCreateRequest("Black-" + suffix, "#000000", true)).id();
+        Long red = colorService.create(new ColorCreateRequest("Red-" + suffix, "#FF0000", true)).id();
+
+        ProductResponse stocked = product("Stocked " + suffix, "combo-stocked-" + suffix, categoryId, brandId,
+                "100000.00", null, ProductStatus.ACTIVE, false);
+        ProductResponse soldOut = product("SoldOut " + suffix, "combo-soldout-" + suffix, categoryId, brandId,
+                "100000.00", null, ProductStatus.ACTIVE, false);
+        productVariantService.create(new ProductVariantCreateRequest(
+                stocked.id(), medium, black, "SKU-CS-MB-" + suffix, 4, true));
+        productVariantService.create(new ProductVariantCreateRequest(
+                stocked.id(), large, red, "SKU-CS-LR-" + suffix, 0, true));
+        productVariantService.create(new ProductVariantCreateRequest(
+                soldOut.id(), medium, black, "SKU-CO-MB-" + suffix, 0, true));
+        productVariantService.create(new ProductVariantCreateRequest(
+                soldOut.id(), large, red, "SKU-CO-LR-" + suffix, 5, true));
+
+        // Matching combination without stock filter: both products have an M/Black variant.
+        mockMvc.perform(get("/api/products").param("q", suffix)
+                        .param("sizeName", "M-" + suffix).param("color", "black-" + suffix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].slug", hasItem(stocked.slug())))
+                .andExpect(jsonPath("$.content[*].slug", hasItem(soldOut.slug())));
+
+        // Nonexistent cross combination: M and Red exist, but never on the same variant.
+        mockMvc.perform(get("/api/products").param("q", suffix)
+                        .param("sizeName", "M-" + suffix).param("color", "red-" + suffix))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].slug", not(hasItem(stocked.slug()))))
+                .andExpect(jsonPath("$.content[*].slug", not(hasItem(soldOut.slug()))));
+
+        // Sold-out matching variant is excluded even though another variant is stocked.
+        mockMvc.perform(get("/api/products").param("q", suffix)
+                        .param("sizeName", "M-" + suffix).param("color", "black-" + suffix)
+                        .param("inStock", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].slug", hasItem(stocked.slug())))
+                .andExpect(jsonPath("$.content[*].slug", not(hasItem(soldOut.slug()))));
+
+        // inStock=false stays product-wide: both products have some stocked variant.
+        mockMvc.perform(get("/api/products").param("q", suffix)
+                        .param("sizeName", "M-" + suffix).param("color", "black-" + suffix)
+                        .param("inStock", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].slug", not(hasItem(stocked.slug()))))
+                .andExpect(jsonPath("$.content[*].slug", not(hasItem(soldOut.slug()))));
+    }
+
+    @Test
     void paginatesAndRejectsInvalidQueryInput() throws Exception {
         String suffix = suffix();
         Long categoryId = activeCategory("page-cat-" + suffix);
@@ -274,6 +340,34 @@ class CatalogApiIntegrationTest {
         mockMvc.perform(get("/api/products").param("sort", "email,asc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message", containsString("Invalid sort field")));
+    }
+
+    @Test
+    void publicListPaginationIsStableWithIdTiebreaker() throws Exception {
+        String suffix = suffix();
+        Long categoryId = activeCategory("stable-cat-" + suffix);
+        Long brandId = activeBrand("stable-brand-" + suffix);
+        // p1..p3 tie on name, price and createdAt; p0/p4 carry distinct primary values.
+        Long p0 = product("Alpha " + suffix, "stable-0-" + suffix, categoryId, brandId,
+                "300000.00", null, ProductStatus.ACTIVE, false).id();
+        Long p1 = product("Mid " + suffix, "stable-1-" + suffix, categoryId, brandId,
+                "200000.00", null, ProductStatus.ACTIVE, false).id();
+        Long p2 = product("Mid " + suffix, "stable-2-" + suffix, categoryId, brandId,
+                "200000.00", null, ProductStatus.ACTIVE, false).id();
+        Long p3 = product("Mid " + suffix, "stable-3-" + suffix, categoryId, brandId,
+                "200000.00", null, ProductStatus.ACTIVE, false).id();
+        Long p4 = product("Zulu " + suffix, "stable-4-" + suffix, categoryId, brandId,
+                "100000.00", null, ProductStatus.ACTIVE, false).id();
+        setCreatedAt(LocalDateTime.of(2020, 1, 3, 0, 0), p0);
+        setCreatedAt(LocalDateTime.of(2020, 1, 2, 0, 0), p1, p2, p3);
+        setCreatedAt(LocalDateTime.of(2020, 1, 1, 0, 0), p4);
+
+        assertEquals(List.of(p4, p3, p2, p1, p0), pagedIds(suffix, "price,asc"));
+        assertEquals(List.of(p0, p3, p2, p1, p4), pagedIds(suffix, "price,desc"));
+        assertEquals(List.of(p0, p3, p2, p1, p4), pagedIds(suffix, "name,asc"));
+        assertEquals(List.of(p4, p3, p2, p1, p0), pagedIds(suffix, "createdAt,asc"));
+        assertEquals(List.of(p0, p3, p2, p1, p4), pagedIds(suffix, "createdAt,desc"));
+        assertEquals(List.of(p0, p3, p2, p1, p4), pagedIds(suffix, null));
     }
 
     @Test
@@ -351,6 +445,31 @@ class CatalogApiIntegrationTest {
                 brandId,
                 status,
                 featured));
+    }
+
+    private void setCreatedAt(LocalDateTime createdAt, Long... ids) {
+        for (Long id : ids) {
+            jdbcTemplate.update("UPDATE products SET created_at = ? WHERE id = ?", Timestamp.valueOf(createdAt), id);
+        }
+    }
+
+    private List<Long> pagedIds(String suffix, String sort) throws Exception {
+        List<Long> ids = new ArrayList<>();
+        for (int page = 0; page < 3; page++) {
+            MockHttpServletRequestBuilder request = get("/api/products")
+                    .param("q", suffix).param("page", String.valueOf(page)).param("size", "2");
+            if (sort != null) {
+                request.param("sort", sort);
+            }
+            String body = mockMvc.perform(request)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalElements").value(5))
+                    .andReturn().getResponse().getContentAsString();
+            List<Number> pageIds = JsonPath.read(body, "$.content[*].id");
+            pageIds.forEach(id -> ids.add(id.longValue()));
+        }
+        assertEquals(ids.size(), new HashSet<>(ids).size(), "duplicate ids across pages for sort " + sort);
+        return ids;
     }
 
     private static String suffix() {
