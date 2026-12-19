@@ -1,0 +1,101 @@
+name: datsellershop
+x-build: &build
+  context: ..
+  dockerfile: docker/Dockerfile
+
+services:
+  db:
+    build:
+      <<: *build
+      target: database
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_DATABASE: smart_fashion_shop
+      MYSQL_USER: shop
+      MYSQL_PASSWORD: ${SHOP_DB_PASSWORD:?Run setup.ps1}
+      MYSQL_ROOT_PASSWORD: ${SHOP_ROOT_PASSWORD:?Run setup.ps1}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h127.0.0.1 -ushop -Dsmart_fashion_shop -Nse 'SELECT COUNT(*) FROM roles' | grep -qx 3"]
+      interval: 5s
+      timeout: 5s
+      retries: 35
+      start_period: 40s
+
+  backend:
+    build:
+      <<: *build
+      target: backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      DB_URL: "jdbc:mysql://db:3306/smart_fashion_shop?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh&characterEncoding=UTF-8"
+      DB_USERNAME: shop
+      DB_PASSWORD: ${SHOP_DB_PASSWORD:?Run setup.ps1}
+      JWT_SECRET: ${SHOP_JWT_SECRET:?Run setup.ps1}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      APP_PASSWORD_RESET_FRONTEND_BASE_URL: http://localhost:3000
+      VNP_RETURN_URL: http://localhost:3000/payment/vnpay-return
+      VNP_TMN_CODE: ${VNP_TMN_CODE:-}
+      VNP_HASH_SECRET: ${VNP_HASH_SECRET:-}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-support@datsellershop.vn}
+      APP_PASSWORD_RESET_MAIL_MODE: ${APP_PASSWORD_RESET_MAIL_MODE:-DISABLED}
+    ports:
+      - "127.0.0.1:8081:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/categories"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 45s
+
+  ai:
+    build:
+      <<: *build
+      target: ai
+    environment:
+      AI_SERVICE_PORT: "3456"
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_TOKENS: ${HF_TOKENS:-}
+    ports:
+      - "127.0.0.1:3457:3456"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3456/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+
+  frontend:
+    build:
+      <<: *build
+      target: frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+      ai:
+        condition: service_started
+    ports:
+      - "127.0.0.1:3000:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/shop"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mysql-data:
